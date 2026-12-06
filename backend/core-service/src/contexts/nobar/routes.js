@@ -5,6 +5,7 @@ const { db } = require('../../db');
 const v = require('../../shared/validate');
 const { requireUser, requireUserOrApiKey } = require('../../shared/auth');
 const rooms = require('./room-service');
+const quizzes = require('./quiz-service');
 const { hub, onlineIds } = require('./realtime');
 const config = require('../../config');
 
@@ -69,6 +70,44 @@ router.post('/rooms/:code/close', requireUser, (req, res) => {
   const room = rooms.closeRoom(req.params.code, req.user.id);
   hub.closed(room.code);
   res.status(204).end();
+});
+
+// ---------- Kuis Live ----------
+// Host menyiapkan soal (manual, atau dari AI kelompok lain lewat layanan integrasi),
+// lalu menampilkannya serentak. Peserta menjawab sekali; hasil terkumpul untuk host.
+
+router.get('/rooms/:code/quizzes', requireUser, (req, res) => {
+  res.json({ data: quizzes.list(req.params.code, req.user.id) });
+});
+
+router.post('/rooms/:code/quizzes', requireUser, (req, res) => {
+  res.status(201).json({ data: quizzes.create(req.params.code, req.user.id, req.body || {}) });
+});
+
+router.delete('/rooms/:code/quizzes/:id', requireUser, (req, res) => {
+  quizzes.remove(req.params.code, req.user.id, v.int(req.params.id, 'id', { min: 1 }));
+  res.status(204).end();
+});
+
+router.post('/rooms/:code/quizzes/:id/start', requireUser, (req, res) => {
+  const code = rooms.normalizeCode(req.params.code);
+  const quiz = quizzes.start(code, req.user.id, v.int(req.params.id, 'id', { min: 1 }));
+  hub.quizStarted(code, quiz);
+  res.json({ data: quiz });
+});
+
+router.post('/rooms/:code/quizzes/:id/answer', requireUser, (req, res) => {
+  const code = rooms.normalizeCode(req.params.code);
+  const result = quizzes.answer(code, req.user.id, v.int(req.params.id, 'id', { min: 1 }), req.body.choice);
+  hub.quizAnswered(code, result.quizId, result.answered);
+  res.json({ data: result });
+});
+
+router.post('/rooms/:code/quizzes/:id/end', requireUser, (req, res) => {
+  const code = rooms.normalizeCode(req.params.code);
+  const quiz = quizzes.end(code, req.user.id, v.int(req.params.id, 'id', { min: 1 }));
+  hub.quizEnded(code, quiz);
+  res.json({ data: quiz });
 });
 
 module.exports = { router };

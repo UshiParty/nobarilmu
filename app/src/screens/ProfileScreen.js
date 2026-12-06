@@ -82,7 +82,7 @@ export default function ProfileScreen({ navigation }) {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Lanjut nonton ${resume.title}`}
-                  onPress={() => navigation.navigate('ClassDetail', { id: resume.classId })}
+                  onPress={() => navigation.navigate('Player', { classId: resume.classId, videoId: resume.videoId })}
                   style={styles.resume}
                 >
                   <Thumbnail uri={resume.thumbnailUrl} style={styles.resumeThumb} />
@@ -128,6 +128,12 @@ export default function ProfileScreen({ navigation }) {
         ) : null}
 
         <View style={styles.menu}>
+          {user.role === 'kurator' ? (
+            <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Review')} style={styles.menuRow}>
+              <AppText weight="semibold">Antrean tinjauan video (kurator)</AppText>
+              <Feather name="chevron-right" size={18} color={colors.muted} />
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             onPress={() => navigation.navigate('Interests', { onboarding: false })}

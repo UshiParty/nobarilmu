@@ -1,23 +1,28 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import AppText from '../components/AppText';
 import Button from '../components/Button';
+import SourceBadge from '../components/SourceBadge';
 import StateView from '../components/StateView';
 import Thumbnail from '../components/Thumbnail';
-import { Api } from '../services/ApiService';
+import { Api, Integration } from '../services/ApiService';
 import { colors, radius } from '../theme';
 import { formatDuration } from '../utils/format';
-
-const soon = (what) => Alert.alert('Segera hadir', `${what} akan tersedia di versi berikutnya.`);
+import { createRoomForClass } from '../utils/rooms';
 
 export default function ClassDetailScreen({ navigation, route }) {
   const { id } = route.params;
   const [state, setState] = useState({ status: 'loading', data: null, error: null });
+  // Ringkasan Wikipedia + "Cari di sekitarmu" (kelompok Dita), lewat layanan integrasi. Opsional.
+  const [context, setContext] = useState(null);
+  const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
-    setState({ status: 'loading', data: null, error: null });
+    // Data lama tetap tampil saat memuat ulang (kembali dari layar Tonton) supaya tidak berkedip.
+    setState((s) => (s.data ? s : { status: 'loading', data: null, error: null }));
     try {
       const { data } = await Api.classDetail(id);
       setState({ status: 'ready', data, error: null });
@@ -25,9 +30,43 @@ export default function ClassDetailScreen({ navigation, route }) {
       setState({ status: 'error', data: null, error: err.status === 404 ? 'Kelas mini ini tidak ditemukan.' : err.message });
     }
   }, [id]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!Integration.isConfigured()) return undefined;
+    let cancelled = false;
+    Integration.classContext(id)
+      .then(({ data }) => !cancelled && setContext(data))
+      .catch((err) => !cancelled && setContext({ error: err.message }));
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  const watch = (videoId) => navigation.navigate('Player', { classId: id, videoId });
+
+  const startNobar = () =>
+    Alert.alert('Nobar kelas ini', 'Siapa yang boleh bergabung?', [
+      { text: 'Batal', style: 'cancel' },
+      { text: 'Privat (pakai kode)', onPress: () => create('privat') },
+      { text: 'Publik', onPress: () => create('publik') },
+    ]);
+
+  const create = async (visibility) => {
+    setCreating(true);
+    try {
+      const room = await createRoomForClass(id, visibility);
+      navigation.navigate('Room', { code: room.code });
+    } catch (err) {
+      Alert.alert('Gagal membuat ruang', err.message);
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const c = state.data;
   return (
@@ -60,11 +99,13 @@ export default function ClassDetailScreen({ navigation, route }) {
             </View>
 
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button title="Tonton sekarang" onPress={() => soon('Pemutar video dengan Catatan Detik')} style={{ flex: 1 }} />
-              <Button title="Nobar kelas ini" variant="outline" onPress={() => soon('Membuat ruang nobar')} style={{ flex: 1 }} />
+              <Button title="Tonton sekarang" onPress={() => watch(c.nextVideoId)} disabled={!c.nextVideoId} style={{ flex: 1 }} />
+              <Button title="Nobar kelas ini" variant="outline" onPress={startNobar} loading={creating} disabled={!c.nextVideoId} style={{ flex: 1 }} />
             </View>
 
             {c.description ? <AppText style={{ fontSize: 14, lineHeight: 22, color: '#3A3F4B' }}>{c.description}</AppText> : null}
+
+            <ContextCards context={context} />
 
             <View style={{ gap: 4 }}>
               <AppText weight="extrabold" style={{ fontSize: 16, marginBottom: 4 }}>
@@ -72,13 +113,71 @@ export default function ClassDetailScreen({ navigation, route }) {
               </AppText>
               {c.videos.length === 0 ? <AppText style={{ color: colors.muted }}>Belum ada video di kelas ini.</AppText> : null}
               {c.videos.map((v, i) => (
-                <VideoRow key={v.id} index={i + 1} video={v} onPress={() => soon('Memutar video')} />
+                <VideoRow key={v.id} index={i + 1} video={v} onPress={() => watch(v.id)} />
               ))}
             </View>
           </View>
         ) : null}
       </ScrollView>
     </View>
+  );
+}
+
+/** Bagian dari layanan lain. Kalau layanan integrasi mati, cukup tampilkan pesan singkat. */
+function ContextCards({ context }) {
+  if (!context) return null;
+  if (context.error) {
+    return <AppText style={{ fontSize: 13, color: colors.muted }}>Info tambahan belum bisa dimuat: {context.error}</AppText>;
+  }
+  const { topic, nearby } = context;
+  return (
+    <>
+      {topic ? (
+        <View style={styles.box}>
+          <AppText weight="extrabold" style={{ fontSize: 16 }}>
+            Tentang topik{topic.title ? `: ${topic.title}` : ''}
+          </AppText>
+          <SourceBadge source={topic.source} mode={topic.mode} status={topic.status} />
+          {topic.status === 'unavailable' ? (
+            <AppText style={{ fontSize: 13, color: colors.muted }}>{topic.message}</AppText>
+          ) : (
+            <>
+              <AppText style={{ fontSize: 14, lineHeight: 21, color: '#3A3F4B' }}>{topic.extract}</AppText>
+              {topic.url ? (
+                <Pressable accessibilityRole="link" onPress={() => Linking.openURL(topic.url)} hitSlop={6}>
+                  <AppText weight="bold" style={{ color: colors.primary, fontSize: 14 }}>
+                    Baca di Wikipedia
+                  </AppText>
+                </Pressable>
+              ) : null}
+            </>
+          )}
+        </View>
+      ) : null}
+      {nearby ? (
+        <View style={styles.box}>
+          <AppText weight="extrabold" style={{ fontSize: 16 }}>
+            Cari di sekitarmu{nearby.concept ? ` (${nearby.concept})` : ''}
+          </AppText>
+          <SourceBadge source={nearby.source} mode={nearby.mode} status={nearby.status} />
+          {nearby.status === 'unavailable' ? <AppText style={{ fontSize: 13, color: colors.muted }}>{nearby.message}</AppText> : null}
+          {nearby.status !== 'unavailable' && nearby.objects.length === 0 ? (
+            <AppText style={{ fontSize: 13, color: colors.muted }}>Belum ada benda yang dipetakan ke topik kelas ini.</AppText>
+          ) : null}
+          {nearby.objects.map((o) => (
+            <View key={o.name} style={{ flexDirection: 'row', gap: 10 }}>
+              <Feather name="search" size={16} color={colors.primary} style={{ marginTop: 3 }} />
+              <View style={{ flex: 1 }}>
+                <AppText weight="bold" style={{ fontSize: 14 }}>
+                  {o.name}
+                </AppText>
+                {o.hint ? <AppText style={{ fontSize: 13, color: colors.muted }}>{o.hint}</AppText> : null}
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </>
   );
 }
 
@@ -127,6 +226,7 @@ const styles = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 12 },
   roundBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   body: { padding: 20, gap: 18 },
+  box: { gap: 8, padding: 14, borderRadius: radius.md, backgroundColor: colors.surface },
   videoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 4 },
   badge: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   track: { height: 4, borderRadius: 4, backgroundColor: colors.line, overflow: 'hidden' },

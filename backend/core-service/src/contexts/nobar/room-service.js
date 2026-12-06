@@ -132,6 +132,17 @@ function applyCommand(code, userId, cmd) {
   return getRoom(code);
 }
 
+/** Jeda video di posisi sekarang saat kuis dimulai (dipanggil oleh host lewat quiz-service). */
+function pauseForQuiz(room) {
+  const video = db.prepare('SELECT duration_sec FROM videos WHERE id = ?').get(room.video_id);
+  const pos = currentPosition(room, video.duration_sec);
+  db.prepare("UPDATE rooms SET playback = 'paused', position_sec = ?, state_updated_at = ? WHERE id = ?").run(
+    pos,
+    Date.now(),
+    room.id
+  );
+}
+
 /** Snapshot lengkap ruang untuk dikirim ke aplikasi. */
 function snapshot(room, onlineUserIds = new Set()) {
   const video = db.prepare('SELECT * FROM videos WHERE id = ?').get(room.video_id);
@@ -155,6 +166,8 @@ function snapshot(room, onlineUserIds = new Set()) {
     positionSec: Number(currentPosition(room, video.duration_sec).toFixed(2)),
     serverTime: Date.now(),
     members,
+    // require di sini (bukan di atas) untuk menghindari require melingkar dengan quiz-service.
+    activeQuiz: require('./quiz-service').active(room.id),
     createdAt: room.created_at,
   };
 }
@@ -167,6 +180,7 @@ module.exports = {
   passRemote,
   closeRoom,
   applyCommand,
+  pauseForQuiz,
   snapshot,
   isMember,
 };

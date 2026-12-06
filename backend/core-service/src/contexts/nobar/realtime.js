@@ -4,7 +4,9 @@
 //
 // Koneksi:  wss://<host>/ws/rooms/<KODE>?token=<JWT>
 // Klien -> server: play | pause | seek | seekBy | changeVideo | passRemote | reaction | chat | ping
-// Server -> klien: state | playback | remote | presence | reaction | chat | closed | error | pong
+// Server -> klien: state | playback | remote | presence | reaction | chat | quiz | quizProgress
+//                  | quizResult | closed | error | pong
+// Kuis Live diatur lewat REST (/rooms/{kode}/quizzes...), lalu disiarkan lewat hub di bawah.
 const { WebSocketServer } = require('ws');
 const { userFromToken } = require('../../shared/auth');
 const rooms = require('./room-service');
@@ -41,6 +43,13 @@ function broadcastState(code, type = 'state') {
 const hub = {
   remoteChanged: (code) => broadcastState(code, 'remote'),
   memberJoined: (code) => broadcastState(code, 'presence'),
+  // Kuis Live: tampil ke semua (tanpa kunci), progres jumlah penjawab, lalu hasil + kunci.
+  quizStarted: (code, quiz) => {
+    broadcastState(code, 'state'); // video ikut dijeda
+    broadcast(code, { type: 'quiz', quiz });
+  },
+  quizAnswered: (code, quizId, answered) => broadcast(code, { type: 'quizProgress', quizId, answered }),
+  quizEnded: (code, quiz) => broadcast(code, { type: 'quizResult', quiz }),
   closed: (code) => {
     broadcast(code, { type: 'closed', message: 'Ruang ditutup oleh host' });
     for (const ws of channels.get(code) || []) ws.close(4000, 'room closed');

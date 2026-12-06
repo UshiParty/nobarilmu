@@ -111,6 +111,33 @@ CREATE TABLE IF NOT EXISTS room_members (
   joined_at  TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (room_id, user_id)
 );
+
+-- Nobar: Kuis Live (soal disiapkan host, ditampilkan serentak, hasil terkumpul untuk host)
+CREATE TABLE IF NOT EXISTS quizzes (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_id        INTEGER NOT NULL REFERENCES rooms(id),
+  video_id       INTEGER NOT NULL REFERENCES videos(id),
+  at_second      INTEGER NOT NULL DEFAULT 0,
+  question       TEXT NOT NULL,
+  options        TEXT NOT NULL,
+  correct_index  INTEGER NOT NULL,
+  explanation    TEXT,
+  source         TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','ai')),
+  status         TEXT NOT NULL DEFAULT 'siap' CHECK (status IN ('siap','tampil','selesai')),
+  created_by     INTEGER NOT NULL REFERENCES users(id),
+  started_at     INTEGER,
+  ended_at       INTEGER,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_quizzes_room ON quizzes(room_id, status);
+
+CREATE TABLE IF NOT EXISTS quiz_answers (
+  quiz_id      INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  user_id      INTEGER NOT NULL REFERENCES users(id),
+  choice       INTEGER NOT NULL,
+  answered_at  INTEGER NOT NULL,
+  PRIMARY KEY (quiz_id, user_id)
+);
 `);
 
 /** Jalankan fungsi di dalam satu transaksi. */

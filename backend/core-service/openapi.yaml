@@ -136,6 +136,40 @@ components:
           type: array
           items: { type: object, properties: { id: { type: integer }, name: { type: string }, online: { type: boolean } } }
         wsUrl: { type: string, example: 'wss://<alamat-server>/ws/rooms/K7QX2M' }
+        activeQuiz: { allOf: [{ $ref: '#/components/schemas/Quiz' }], nullable: true, description: Kuis yang sedang tampil (tanpa kunci) }
+    QuizInput:
+      type: object
+      required: [question, options, correctIndex]
+      properties:
+        question: { type: string, minLength: 5, maxLength: 200, example: 'Bahan perintang warna pada batik tulis adalah…' }
+        options: { type: array, minItems: 2, maxItems: 4, items: { type: string, maxLength: 100 }, example: [Malam (lilin), Garam, Tepung] }
+        correctIndex: { type: integer, minimum: 0, example: 0 }
+        atSecond: { type: integer, minimum: 0, description: 'Detik video saat kuis sebaiknya ditampilkan (harus <= durasi video)', example: 95 }
+        videoId: { type: integer, description: Default video yang sedang diputar di ruang }
+        explanation: { type: string, maxLength: 300, description: Penjelasan kunci, ditampilkan setelah kuis selesai }
+        source: { type: string, enum: [manual, ai], default: manual, description: '`ai` = soal dari layanan AI kelompok lain lewat layanan integrasi, sudah diperiksa host' }
+    Quiz:
+      type: object
+      properties:
+        id: { type: integer }
+        videoId: { type: integer }
+        atSecond: { type: integer }
+        question: { type: string }
+        options: { type: array, items: { type: string } }
+        source: { type: string, enum: [manual, ai] }
+        status: { type: string, enum: [siap, tampil, selesai] }
+        startedAt: { type: integer, nullable: true }
+        endedAt: { type: integer, nullable: true }
+        correctIndex: { type: integer, description: Hanya untuk host, atau setelah kuis selesai }
+        explanation: { type: string, nullable: true, description: Hanya untuk host, atau setelah kuis selesai }
+        results:
+          type: object
+          description: Hanya untuk host, atau setelah kuis selesai
+          properties:
+            counts: { type: array, items: { type: integer }, example: [3, 1, 0] }
+            answered: { type: integer }
+            correct: { type: integer }
+        myChoice: { type: integer, nullable: true, description: Jawaban saya (null bila belum menjawab) }
 
 paths:
   /health:
@@ -237,6 +271,7 @@ paths:
       parameters:
         - { name: q, in: query, schema: { type: string }, description: Cari di judul, tag, deskripsi }
         - { name: category, in: query, schema: { type: string } }
+        - { name: tag, in: query, schema: { type: string }, example: banjir, description: 'Tag persis (tidak peka huruf besar). Dipakai kelompok scan benda: konsep hasil scan -> kelas mini.' }
       responses:
         '200':
           description: OK
@@ -451,3 +486,56 @@ paths:
       security: [{ BearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/RoomCode' }]
       responses: { '204': { description: Ditutup }, '403': { $ref: '#/components/responses/Error403' } }
+
+  /rooms/{code}/quizzes:
+    get:
+      tags: [Nobar]
+      summary: Daftar Kuis Live di ruang (host melihat semua + kunci; peserta hanya yang sudah tampil)
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Quiz' } } } } } } }
+        '403': { $ref: '#/components/responses/Error403' }
+    post:
+      tags: [Nobar]
+      summary: Siapkan soal Kuis Live (host)
+      description: Soal dari AI kelompok lain dikirim oleh layanan integrasi dengan `source=ai` setelah host memeriksa dan menjelaskannya.
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RoomCode' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QuizInput' } } } }
+      responses:
+        '201': { description: Dibuat, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Quiz' } } } } } }
+        '400': { $ref: '#/components/responses/Error400' }
+        '403': { $ref: '#/components/responses/Error403' }
+  /rooms/{code}/quizzes/{id}:
+    delete:
+      tags: [Nobar]
+      summary: Hapus soal yang belum ditampilkan (host)
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RoomCode' }, { $ref: '#/components/parameters/Id' }]
+      responses: { '204': { description: Dihapus }, '403': { $ref: '#/components/responses/Error403' }, '409': { $ref: '#/components/responses/Error409' } }
+  /rooms/{code}/quizzes/{id}/start:
+    post:
+      tags: [Nobar]
+      summary: Tampilkan kuis serentak ke semua anggota (host). Video ikut dijeda.
+      description: 'Disiarkan lewat WebSocket: `{"type":"quiz","quiz":{...tanpa kunci}}` lalu `state`. Hanya satu kuis boleh tampil pada satu waktu.'
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RoomCode' }, { $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Error403' }, '409': { $ref: '#/components/responses/Error409' } }
+  /rooms/{code}/quizzes/{id}/answer:
+    post:
+      tags: [Nobar]
+      summary: Jawab kuis yang sedang tampil (sekali per anggota)
+      description: 'Disiarkan lewat WebSocket: `{"type":"quizProgress","quizId":1,"answered":3}`.'
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RoomCode' }, { $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [choice], properties: { choice: { type: integer, minimum: 0, example: 0 } } } } } }
+      responses: { '200': { description: Jawaban tersimpan }, '400': { $ref: '#/components/responses/Error400' }, '409': { $ref: '#/components/responses/Error409' } }
+  /rooms/{code}/quizzes/{id}/end:
+    post:
+      tags: [Nobar]
+      summary: Akhiri kuis dan umumkan kunci + hasil (host)
+      description: 'Disiarkan lewat WebSocket: `{"type":"quizResult","quiz":{...correctIndex, explanation, results}}`.'
+      security: [{ BearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RoomCode' }, { $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Error403' }, '409': { $ref: '#/components/responses/Error409' } }

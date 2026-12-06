@@ -1,0 +1,18 @@
+{
+  "name": "nobarilmu-integration-service",
+  "version": "1.0.0",
+  "description": "Layanan integrasi NobarIlmu (Tugas 3): menggabungkan core NobarIlmu dengan API kelompok lain dan Wikipedia. Tidak dijalankan di STB.",
+  "main": "src/server.js",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "mock-upstreams": "node mock-upstreams.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

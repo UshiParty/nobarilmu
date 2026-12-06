@@ -5,7 +5,7 @@ const config = require('../config');
 const { db, transaction } = require('./index');
 const { hashApiKey } = require('../shared/auth');
 
-// Durasi di bawah adalah perkiraan; perbarui bila perlu (atau lewat review kurator).
+// Durasi (detik) sesuai video aslinya di YouTube, dicek 6 Des 2026.
 const CLASSES = [
   {
     slug: 'asal-usul-batik',
@@ -16,10 +16,10 @@ const CLASSES = [
     description:
       'Batik adalah teknik menghias kain dengan malam (lilin) lalu dicelup warna. Kelas ini membahas sejarah, makna motif, dan daerah asalnya.',
     videos: [
-      ['T7IlVves8D8', 'Asal-usul Batik Indonesia', 420],
-      ['pWZZyJLV5qs', 'Sejarah dan Motif Batik Nusantara', 300],
-      ['GqLwyex50hU', 'Fakta Menarik Sejarah Batik', 240],
-      ['ZfIKRLlT8Vw', 'Batik, Simbol Budaya dan Peradaban Bangsa', 540],
+      ['T7IlVves8D8', 'Asal-usul Batik Indonesia', 481],
+      ['pWZZyJLV5qs', 'Sejarah dan Motif Batik Nusantara', 185],
+      ['GqLwyex50hU', 'Fakta Menarik Sejarah Batik', 296],
+      ['ZfIKRLlT8Vw', 'Batik, Simbol Budaya dan Peradaban Bangsa', 1566],
     ],
   },
   {
@@ -30,9 +30,9 @@ const CLASSES = [
     wiki: 'Eksperimen',
     description: 'Konsep sains sehari-hari yang bisa dicoba dengan bahan dapur: massa jenis, reaksi asam-basa, dan perubahan wujud.',
     videos: [
-      ['_p6hCA23nVw', 'Eksperimen Sains dengan Bahan Dapur', 360],
-      ['d6Z7Fxm4DvI', 'Air, Minyak, dan Es Batu', 240],
-      ['nfRqNWZ0k8o', 'Eksperimen dengan 6 Bahan Murah dari Dapur', 480],
+      ['_p6hCA23nVw', 'Eksperimen Sains dengan Bahan Dapur', 316],
+      ['d6Z7Fxm4DvI', 'Air, Minyak, dan Es Batu', 282],
+      ['nfRqNWZ0k8o', 'Eksperimen dengan 6 Bahan Murah dari Dapur', 174],
     ],
   },
   {
@@ -43,9 +43,9 @@ const CLASSES = [
     wiki: 'Banjir',
     description: 'Penyebab banjir, apa yang harus disiapkan, dan apa yang dilakukan sebelum, saat, dan sesudah banjir.',
     videos: [
-      ['sJsC6zQCfNI', 'Edukasi Bencana: Banjir', 240],
-      ['1B0agZyoPc0', 'Sahabat Siaga: Banjir', 600],
-      ['2Mm8oBujeTI', 'Siaga Perlengkapan Bencana', 180],
+      ['sJsC6zQCfNI', 'Edukasi Bencana: Banjir', 122],
+      ['1B0agZyoPc0', 'Sahabat Siaga: Banjir', 232],
+      ['2Mm8oBujeTI', 'Siaga Perlengkapan Bencana', 226],
     ],
   },
 ];
@@ -109,9 +109,21 @@ function seed() {
   console.log('[seed] data uji siap: 3 kelas mini, 3 akun uji.');
 }
 
+/**
+ * Database lama di STB terisi dengan durasi perkiraan. Samakan durasi video seed dengan
+ * durasi asli (idempoten, hanya video seed yang bukan sumbangan pengguna).
+ */
+function syncSeedDurations() {
+  const upd = db.prepare('UPDATE videos SET duration_sec = ? WHERE youtube_id = ? AND submitted_by IS NULL AND duration_sec != ?');
+  let changed = 0;
+  for (const c of CLASSES) for (const [yt, , dur] of c.videos) changed += Number(upd.run(dur, yt, dur).changes);
+  if (changed) console.log(`[seed] durasi ${changed} video seed diperbarui.`);
+}
+
 function seedIfEmpty() {
   const { c } = db.prepare('SELECT COUNT(*) AS c FROM users').get();
   if (c === 0) seed();
+  syncSeedDurations();
 }
 
 if (require.main === module) seed();

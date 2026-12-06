@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import AppText from '../components/AppText';
 import ClassCard from '../components/ClassCard';
+import SourceBadge from '../components/SourceBadge';
 import StateView from '../components/StateView';
 import Thumbnail from '../components/Thumbnail';
 import { useAuth } from '../context/AuthContext';
-import { Api } from '../services/ApiService';
+import { Api, Integration } from '../services/ApiService';
 import { colors, fonts, radius } from '../theme';
 import { firstName, greeting, initial } from '../utils/format';
 import useDebounced from '../utils/useDebounced';
@@ -21,6 +22,8 @@ export default function HomeScreen({ navigation }) {
   const [search, setSearch] = useState({ status: 'idle', items: [], error: null });
   const [refreshing, setRefreshing] = useState(false);
   const [searchTry, setSearchTry] = useState(0); // dinaikkan oleh tombol "Coba lagi"
+  // Kartu dari kelompok Dita (lewat layanan integrasi). Boleh gagal tanpa merusak Beranda.
+  const [trending, setTrending] = useState(null);
 
   const loadHome = useCallback(async () => {
     try {
@@ -29,6 +32,11 @@ export default function HomeScreen({ navigation }) {
       setHome({ status: 'ready', recommended: rec.data, rooms: rooms ? rooms.data : [], error: null });
     } catch (err) {
       setHome((h) => ({ ...h, status: 'error', error: err.message }));
+    }
+    if (Integration.isConfigured()) {
+      Integration.homeTrending()
+        .then(({ data }) => setTrending(data))
+        .catch((err) => setTrending({ source: 'Layanan integrasi', status: 'unavailable', message: err.message, items: [] }));
     }
   }, []);
 
@@ -61,7 +69,7 @@ export default function HomeScreen({ navigation }) {
   };
 
   const openClass = (c) => navigation.navigate('ClassDetail', { id: c.id });
-  const joinRoom = () => Alert.alert('Segera hadir', 'Bergabung ke ruang nobar akan tersedia di versi berikutnya.');
+  const joinRoom = (r) => navigation.navigate('Room', { code: r.code });
 
   const searching = query.trim().length > 0;
 
@@ -144,6 +152,43 @@ export default function HomeScreen({ navigation }) {
                   )}
                 </View>
 
+                {trending ? (
+                  <View style={{ gap: 10 }}>
+                    <View style={{ gap: 4 }}>
+                      <AppText weight="extrabold" style={styles.h2}>
+                        Lagi sering di-scan
+                      </AppText>
+                      <SourceBadge source={trending.source} mode={trending.mode} status={trending.status} />
+                    </View>
+                    {trending.status === 'unavailable' ? (
+                      <AppText style={{ color: colors.muted, fontSize: 14 }}>{trending.message}</AppText>
+                    ) : null}
+                    {trending.items.map((t) => (
+                      <Pressable
+                        key={`${t.name}-${t.concept}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={t.class ? `${t.name}, buka kelas ${t.class.title}` : t.name}
+                        disabled={!t.class}
+                        onPress={() => t.class && openClass(t.class)}
+                        style={styles.scan}
+                      >
+                        <View style={styles.scanIcon}>
+                          <Feather name="camera" size={18} color={colors.primaryDark} />
+                        </View>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <AppText weight="bold" numberOfLines={1}>
+                            {t.name}
+                          </AppText>
+                          <AppText style={{ fontSize: 13, color: colors.muted }} numberOfLines={1}>
+                            Konsep: {t.concept} · {t.class ? `kelas ${t.class.title}` : 'belum ada kelas mini'}
+                          </AppText>
+                        </View>
+                        {t.class ? <Feather name="chevron-right" size={18} color={colors.muted} /> : null}
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+
                 <View style={{ gap: 10 }}>
                   <AppText weight="extrabold" style={styles.h2}>
                     Lagi ramai di-nobar
@@ -162,7 +207,7 @@ export default function HomeScreen({ navigation }) {
                             {r.memberCount} orang · host {r.host.name}
                           </AppText>
                         </View>
-                        <Pressable accessibilityRole="button" accessibilityLabel={`Gabung ruang ${r.video.title}`} onPress={joinRoom} style={styles.joinBtn}>
+                        <Pressable accessibilityRole="button" accessibilityLabel={`Gabung ruang ${r.video.title}`} onPress={() => joinRoom(r)} style={styles.joinBtn}>
                           <AppText weight="bold" style={{ color: colors.primary, fontSize: 14 }}>
                             Gabung
                           </AppText>
@@ -190,5 +235,7 @@ const styles = StyleSheet.create({
   h2: { fontSize: 18 },
   room: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg },
   roomThumb: { width: 52, height: 52, borderRadius: 12 },
+  scan: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
+  scanIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' },
   joinBtn: { height: 40, minWidth: 72, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
 });

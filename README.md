@@ -11,6 +11,7 @@ Tugas Besar II3160 Teknologi Sistem Terintegrasi × II3140 Pengembangan Aplikasi
 | **Dokumentasi interaktif (Swagger)** | `https://kelompokFarizRiko.stei.site/api/docs` |
 | **Kontrak OpenAPI** | `https://kelompokFarizRiko.stei.site/api/openapi.yaml` |
 | **Realtime nobar** | `wss://kelompokFarizRiko.stei.site/ws/rooms/{KODE}?token={JWT}` |
+| **Layanan integrasi (Tugas 3)** | `https://kelompokfarizriko-int.stei.site/api` (folder `integration-service/`, lihat `integration-service/README.txt`) |
 | **Repositori** | `https://github.com/UshiParty/nobarilmu` (folder `backend/`) |
 | **Anggota** | 18224028 Muhammad Fariz D.
 
@@ -46,6 +47,11 @@ Tugas Besar II3160 Teknologi Sistem Terintegrasi × II3140 Pengembangan Aplikasi
 
   Video TIDAK lewat STB: setiap HP memutar video langsung dari pemutar YouTube resmi.
   STB hanya menyimpan data dan meneruskan perintah sinkron (play/pause/detik) berukuran kecil.
+
+  Layanan integrasi (laptop / server lain, BUKAN STB)  ── integration-service/
+     ├─ AI kelompok Andin     → soal Kuis Live (host wajib menjelaskan dulu)
+     ├─ Scan kelompok Dita    → "Cari di sekitarmu" & "Lagi sering di-scan"
+     └─ Wikipedia             → ringkasan topik kelas mini
 ```
 
 | Kontainer | Image | Batas memori | Batas CPU | Port |
@@ -64,7 +70,8 @@ Struktur kode mengikuti rancangan DDD di makalah Tugas 1.
 | --- | --- | --- | --- |
 | Katalog | Core (Kurasi Kelas Mini), Supporting (Sumbangan Video) | `src/contexts/katalog` | Video sumbangan baru tampil setelah disetujui kurator; kurator tidak boleh meninjau sumbangannya sendiri |
 | Catatan Detik | Core | `src/contexts/catatan` | Detik catatan harus di dalam durasi video; teks 3–200 karakter; hanya kurator yang memoderasi |
-| Nobar | Core (Ruang Nobar) | `src/contexts/nobar` | Hanya pemegang remote yang boleh mengendalikan video; remote hanya bisa dioper ke anggota; hanya host yang menutup ruang |
+| Nobar | Core (Ruang Nobar, Kuis Live) | `src/contexts/nobar` | Hanya pemegang remote yang boleh mengendalikan video; remote hanya bisa dioper ke anggota; hanya host yang menutup ruang dan mengatur kuis; satu kuis tampil pada satu waktu; tiap anggota menjawab sekali; kunci baru dikirim setelah kuis selesai |
+| Eksternal (ACL) | Supporting | `integration-service/src/adapters` (di luar STB) | Data kelompok lain diterjemahkan ke model NobarIlmu; kalau mereka mati, aplikasi tetap jalan |
 | Belajar | Supporting (Progres, Rekomendasi Minat) | `src/contexts/belajar`, `katalog` | Video selesai bila ditonton ≥ 90% durasi |
 | Identitas & Akses | Generic | `src/contexts/identitas`, `src/shared/auth.js` | Sandi disimpan sebagai hash bcrypt; peran `user` / `kurator`; 1 API key per kelompok |
 
@@ -119,7 +126,7 @@ Keterangan auth: **–** publik · **JWT** login · **Key** JWT atau API key · 
 
 | Method | Path | Auth | Fungsi |
 | --- | --- | --- | --- |
-| GET | `/classes?q=&category=` | Key | Daftar / cari kelas mini |
+| GET | `/classes?q=&category=&tag=` | Key | Daftar / cari kelas mini (`tag` = tag persis, dipakai kelompok scan benda) |
 | GET | `/classes/recommended` | JWT | Rekomendasi dari minat + riwayat |
 | GET | `/classes/{id atau slug}` | Key | Detail kelas + daftar video (+ progres bila login) |
 | GET | `/videos/{id}` | Key | Detail video |
@@ -156,7 +163,18 @@ Keterangan auth: **–** publik · **JWT** login · **Key** JWT atau API key · 
 | POST | `/rooms/{kode}/join` | JWT | Gabung dengan kode |
 | POST | `/rooms/{kode}/remote` | JWT | Oper remote ke anggota lain |
 | POST | `/rooms/{kode}/close` | JWT | Tutup ruang (host) |
-| WS | `/ws/rooms/{kode}?token=` | JWT | Sinkron pemutaran, reaksi, chat |
+| WS | `/ws/rooms/{kode}?token=` | JWT | Sinkron pemutaran, reaksi, chat, siaran Kuis Live |
+
+### Kuis Live (bagian dari Nobar)
+
+| Method | Path | Auth | Fungsi |
+| --- | --- | --- | --- |
+| GET | `/rooms/{kode}/quizzes` | JWT | Host: semua soal + kunci. Peserta: hanya yang sudah tampil |
+| POST | `/rooms/{kode}/quizzes` | JWT (host) | Siapkan soal: `question`, `options` (2–4), `correctIndex`, `atSecond`, `explanation`, `source` (`manual`/`ai`) |
+| DELETE | `/rooms/{kode}/quizzes/{id}` | JWT (host) | Hapus soal yang belum tampil |
+| POST | `/rooms/{kode}/quizzes/{id}/start` | JWT (host) | Tampilkan serentak, video ikut dijeda |
+| POST | `/rooms/{kode}/quizzes/{id}/answer` | JWT | Jawab sekali: `{"choice":0}` |
+| POST | `/rooms/{kode}/quizzes/{id}/end` | JWT (host) | Umumkan kunci + hasil |
 
 **Format error** (semua endpoint):
 
@@ -278,6 +296,9 @@ Sambung ke `wss://kelompokFarizRiko.stei.site/ws/rooms/K7QX2M?token=<JWT>`. Peng
 | server → klien | `playback` | `{playback, positionSec, serverTime, by}`: semua HP menyesuaikan pemutar |
 | server → klien | `remote` / `presence` | Pemegang remote berganti / anggota online berubah |
 | server → klien | `reaction` / `chat` / `closed` / `error` | – |
+| server → klien | `quiz` | Kuis tampil (tanpa kunci jawaban) |
+| server → klien | `quizProgress` | `{quizId, answered}` jumlah yang sudah menjawab |
+| server → klien | `quizResult` | Kunci, penjelasan, dan jumlah per pilihan |
 
 Contoh: HP yang bukan pemegang remote mengirim `play` → `{"type":"error","code":"FORBIDDEN","message":"Hanya pemegang remote yang boleh mengendalikan video"}`.
 
@@ -313,3 +334,48 @@ docker stats --no-stream      # pemakaian RAM/CPU tiap kontainer
 free -h
 sh backup.sh                  # salinan database ke backups/ (simpan 7 terakhir)
 ```
+
+### Pengujian backend
+
+```bash
+cd backend/core-service && npm install && npm test        # HTTP + WebSocket + Kuis Live, database sementara
+cd integration-service && npm install && npm test         # mock, jalur live, hulu mati, cache, Kuis dari AI
+```
+
+---
+
+## 6. Layanan integrasi (Tugas 3)
+
+Lihat **`integration-service/README.txt`** untuk arsitektur, endpoint, cara menjalankan, dan status integrasi.
+
+API kelompok Andin (AI) dan kelompok Dita (scan benda) **belum tersedia** per 6 Des 2026. Sesuai guide, layanan integrasi memakai mock yang mengikuti **draf kontrak** kami di `integration-service/contracts/`. Draf ini belum disepakati: kirim ke kedua kelompok, lalu lengkapi tabel kesepakatan (endpoint, format, batas pemanggilan, kontak) di `README.txt` setelah disetujui.
+
+**Untuk kelompok lain yang memakai API NobarIlmu:** minta API key ke kontak kami, lalu panggil misalnya `GET /classes?tag=lingkaran` dengan header `X-API-Key`.
+
+---
+
+## 7. Aplikasi mobile (`app/`)
+
+```bash
+cd app
+npm install
+cp .env.example .env     # EXPO_PUBLIC_API_URL dan EXPO_PUBLIC_INTEGRATION_URL
+npx expo start           # scan QR dengan Expo Go
+npm test                 # unit test Jest (validasi, sinkron nobar, ApiService)
+eas build -p android --profile preview   # Aplikasi_Release.apk (URL https di eas.json)
+```
+
+| Layar | Fitur | API |
+| --- | --- | --- |
+| Masuk / Daftar / Pilih Minat | Login JWT, form tervalidasi | `/auth/*`, `/interests`, `/users/me/interests` |
+| Beranda | Rekomendasi, cari kelas, ruang nobar aktif, **Lagi sering di-scan** (kelompok Dita) | `/classes/recommended`, `/classes?q=`, `/rooms`, integrasi `/home/trending` |
+| Detail Kelas | Isi kelas + progres, **Tentang topik** (Wikipedia), **Cari di sekitarmu** (kelompok Dita) | `/classes/{id}`, integrasi `/classes/{id}/context` |
+| Tonton | Pemutar YouTube, lanjut dari posisi terakhir, Catatan Detik muncul tepat di detiknya, tulis/suka/hapus catatan, progres tersimpan | `/videos/{id}/notes`, `/notes/*`, `/progress/{id}` |
+| Nobar (tab) | Gabung dengan kode, buat ruang dari kelas, ruang publik | `/rooms`, `/rooms/{kode}/join` |
+| Ruang Nobar | Video sinkron (WebSocket), remote & oper remote, chat, reaksi, Kuis Live | `wss://…/ws/rooms/{kode}`, `/rooms/{kode}/*` |
+| Kuis Live (host) | Soal manual, atau **soal dari AI kelompok Andin** yang wajib dijelaskan host dulu | `/rooms/{kode}/quizzes*`, integrasi `/quiz/*` |
+| Sumbang (tab) | Usulkan video YouTube, status usulan | `/videos`, `/videos/submissions/mine` |
+| Antrean tinjauan (kurator) | Setujui / tolak sumbangan | `/videos/pending`, `/videos/{id}/review` |
+| Profil | Statistik, lanjut nonton, ubah minat, keluar | `/users/me/stats`, `/users/me/history` |
+
+Kalau API kelompok lain atau layanan integrasi mati, bagian itu menampilkan label "tidak tersedia" atau "data tersimpan", dan fitur lain tetap jalan.

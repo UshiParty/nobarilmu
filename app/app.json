@@ -8,10 +8,30 @@
     "scheme": "nobarilmu",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "id.nobarilmu.app"
+      "bundleIdentifier": "id.nobarilmu.app",
+      "icon": "./assets/icon.png"
     },
     "android": {
-      "package": "id.nobarilmu.app"
-    }
+      "package": "id.nobarilmu.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#C2410C"
+      }
+    },
+    "icon": "./assets/icon.png",
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ]
+    ]
   }
 }

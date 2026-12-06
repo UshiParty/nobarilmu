@@ -65,6 +65,11 @@ router.get('/classes', requireUserOrApiKey, (req, res) => {
     where.push('(LOWER(c.title) LIKE ? OR LOWER(c.tags) LIKE ? OR LOWER(c.description) LIKE ?)');
     params.push(q, q, q);
   }
+  // Filter tag persis, dipakai kelompok scan benda: konsep hasil scan -> kelas mini (mis. ?tag=lingkaran).
+  if (req.query.tag) {
+    where.push('EXISTS (SELECT 1 FROM json_each(c.tags) WHERE LOWER(json_each.value) = ?)');
+    params.push(String(req.query.tag).trim().toLowerCase());
+  }
   if (req.query.category) {
     where.push('c.category = ?');
     params.push(String(req.query.category));

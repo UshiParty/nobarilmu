@@ -1,8 +1,11 @@
-// Satu-satunya pintu ke microservice NobarIlmu (https://kelompokFarizRiko.stei.site/api).
+// Satu-satunya pintu ke jaringan:
+//   Api         -> microservice NobarIlmu sendiri (STB)
+//   Integration -> layanan integrasi NobarIlmu yang memanggil API kelompok lain
+//                  (AI kelompok Andin, scan benda kelompok Dita) dan Wikipedia
 // - menambahkan header Authorization: Bearer <token> otomatis
 // - timeout, supaya aplikasi tidak menggantung kalau server mati
 // - semua kegagalan dijadikan ApiError dengan pesan yang siap ditampilkan (tidak crash)
-import { API_BASE_URL, REQUEST_TIMEOUT_MS } from '../config';
+import { AI_TIMEOUT_MS, API_BASE_URL, INTEGRATION_BASE_URL, REQUEST_TIMEOUT_MS } from '../config';
 
 export class ApiError extends Error {
   constructor(status, code, message, details) {
@@ -23,18 +26,22 @@ let onUnauthorized = null;
 export const setAuthToken = (token) => {
   authToken = token;
 };
+export const getAuthToken = () => authToken;
 /** Dipanggil kalau server membalas 401 padahal kita sedang login (token kedaluwarsa). */
 export const setUnauthorizedHandler = (fn) => {
   onUnauthorized = fn;
 };
 
-async function request(method, path, { body, auth = true } = {}) {
+export async function request(method, path, { body, auth = true, base = API_BASE_URL, timeoutMs = REQUEST_TIMEOUT_MS, serverName = 'Server' } = {}) {
+  if (!base) {
+    throw new ApiError(0, 'NOT_CONFIGURED', 'Layanan integrasi belum diatur (EXPO_PUBLIC_INTEGRATION_URL).');
+  }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let res;
   try {
-    res = await fetch(`${API_BASE_URL}${path}`, {
+    res = await fetch(`${base}${path}`, {
       method,
       headers: {
         Accept: 'application/json',
@@ -46,9 +53,9 @@ async function request(method, path, { body, auth = true } = {}) {
     });
   } catch (err) {
     if (err && err.name === 'AbortError') {
-      throw new ApiError(0, 'TIMEOUT', 'Server terlalu lama merespons, coba lagi.');
+      throw new ApiError(0, 'TIMEOUT', `${serverName} terlalu lama merespons, coba lagi.`);
     }
-    throw new ApiError(0, 'NETWORK', 'Server sedang tidak bisa dihubungi, coba lagi.');
+    throw new ApiError(0, 'NETWORK', `${serverName} sedang tidak bisa dihubungi, coba lagi.`);
   } finally {
     clearTimeout(timer);
   }
@@ -73,6 +80,8 @@ async function request(method, path, { body, auth = true } = {}) {
 }
 
 const get = (path) => request('GET', path);
+const post = (path, body) => request('POST', path, { body });
+const enc = encodeURIComponent;
 
 export const Api = {
   health: () => request('GET', '/health', { auth: false }),
@@ -85,15 +94,58 @@ export const Api = {
   saveInterests: (interests) => request('PUT', '/users/me/interests', { body: { interests } }),
 
   // Katalog
-  searchClasses: (q) => get(`/classes?q=${encodeURIComponent(q)}`),
+  allClasses: () => get('/classes'),
+  searchClasses: (q) => get(`/classes?q=${enc(q)}`),
   recommendedClasses: () => get('/classes/recommended'),
-  classDetail: (id) => get(`/classes/${encodeURIComponent(id)}`),
+  classDetail: (id) => get(`/classes/${enc(id)}`),
+  submitVideo: ({ youtubeUrl, classId, reason }) => post('/videos', { youtubeUrl, classId, reason }),
   mySubmissions: () => get('/videos/submissions/mine'),
+  pendingVideos: () => get('/videos/pending'),
+  reviewVideo: (id, { decision, note, durationSec }) => request('PATCH', `/videos/${id}/review`, { body: { decision, note, durationSec } }),
+
+  // Catatan Detik
+  notes: (videoId, sort = 'time') => get(`/videos/${videoId}/notes?sort=${sort}`),
+  addNote: (videoId, second, text) => post(`/videos/${videoId}/notes`, { second, text }),
+  likeNote: (id) => post(`/notes/${id}/like`),
+  deleteNote: (id) => request('DELETE', `/notes/${id}`),
+  moderateNote: (id, hidden) => request('PATCH', `/notes/${id}/moderation`, { body: { hidden } }),
 
   // Belajar
+  saveProgress: (videoId, lastSecond) => request('PUT', `/progress/${videoId}`, { body: { lastSecond: Math.max(0, Math.floor(lastSecond)) } }),
   myStats: () => get('/users/me/stats'),
   myHistory: (limit = 10) => get(`/users/me/history?limit=${limit}`),
 
   // Nobar
   publicRooms: () => get('/rooms'),
+  createRoom: ({ videoId, classId, visibility }) => post('/rooms', { videoId, classId, visibility }),
+  room: (code) => get(`/rooms/${enc(code)}`),
+  joinRoom: (code) => post(`/rooms/${enc(code)}/join`),
+  passRemote: (code, userId) => post(`/rooms/${enc(code)}/remote`, { userId }),
+  closeRoom: (code) => post(`/rooms/${enc(code)}/close`),
+
+  // Kuis Live
+  quizzes: (code) => get(`/rooms/${enc(code)}/quizzes`),
+  createQuiz: (code, quiz) => post(`/rooms/${enc(code)}/quizzes`, quiz),
+  deleteQuiz: (code, id) => request('DELETE', `/rooms/${enc(code)}/quizzes/${id}`),
+  startQuiz: (code, id) => post(`/rooms/${enc(code)}/quizzes/${id}/start`),
+  answerQuiz: (code, id, choice) => post(`/rooms/${enc(code)}/quizzes/${id}/answer`, { choice }),
+  endQuiz: (code, id) => post(`/rooms/${enc(code)}/quizzes/${id}/end`),
+};
+
+const integration = (method, path, opts = {}) =>
+  request(method, path, { ...opts, base: INTEGRATION_BASE_URL, serverName: 'Layanan integrasi' });
+
+/** Layanan integrasi: setiap bagian membawa { source, mode: live|mock, status: ok|cache|unavailable }. */
+export const Integration = {
+  isConfigured: () => !!INTEGRATION_BASE_URL,
+  health: () => integration('GET', '/health', { auth: false }),
+  // Ringkasan Wikipedia + "Cari di sekitarmu" (kelompok Dita)
+  classContext: (idOrSlug) => integration('GET', `/classes/${enc(idOrSlug)}/context`),
+  // Benda yang sedang sering di-scan (kelompok Dita) -> kelas mini
+  homeTrending: () => integration('GET', '/home/trending'),
+  // Soal Kuis Live dari AI kelompok Andin
+  generateQuiz: ({ roomCode, summary, count }) =>
+    integration('POST', '/quiz/generate', { body: { roomCode, summary, count }, timeoutMs: AI_TIMEOUT_MS }),
+  publishQuiz: (generationId, { explanation, items }) =>
+    integration('POST', `/quiz/generations/${enc(generationId)}/publish`, { body: { explanation, items }, timeoutMs: AI_TIMEOUT_MS }),
 };

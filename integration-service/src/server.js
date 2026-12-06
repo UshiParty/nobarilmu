@@ -1,0 +1,30 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Baca .env sederhana (tanpa dependensi) bila ada; variabel yang sudah di-set tidak ditimpa.
+const envFile = path.join(__dirname, '..', '.env');
+if (fs.existsSync(envFile)) {
+  for (const line of fs.readFileSync(envFile, 'utf8').split('\n')) {
+    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2];
+  }
+}
+
+const config = require('./config');
+const app = require('./app');
+const ai = require('./adapters/ai-andin');
+const scan = require('./adapters/scan-dita');
+
+const server = app.listen(config.port, () => {
+  console.log(`[integrasi] jalan di port ${config.port}`);
+  console.log(`[integrasi] core: ${config.coreApiUrl}`);
+  console.log(`[integrasi] AI kelompok Andin: ${ai.mode()}${ai.mode() === 'live' ? ` (${config.aiBaseUrl})` : ''}`);
+  console.log(`[integrasi] scan kelompok Dita: ${scan.mode()}${scan.mode() === 'live' ? ` (${config.scanBaseUrl})` : ''}`);
+});
+
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3000).unref();
+  });
+}

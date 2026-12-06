@@ -1,7 +1,8 @@
 // Alur navigasi ditentukan oleh status login:
 //   belum login            -> Masuk / Daftar
 //   login, belum pilih minat -> Pilih Minat
-//   login                  -> Tab (Beranda, Nobar, Sumbang, Profil) + Detail Kelas + Ubah Minat
+//   login                  -> Tab (Beranda, Nobar, Sumbang, Profil)
+//                             + Detail Kelas, Tonton, Ruang Nobar, Kuis Live, Tinjauan (kurator), Ubah Minat
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
@@ -14,9 +15,14 @@ import ClassDetailScreen from '../screens/ClassDetailScreen';
 import HomeScreen from '../screens/HomeScreen';
 import InterestsScreen from '../screens/InterestsScreen';
 import LoginScreen from '../screens/LoginScreen';
-import PlaceholderScreen from '../screens/PlaceholderScreen';
+import NobarScreen from '../screens/NobarScreen';
+import PlayerScreen from '../screens/PlayerScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import QuizBuilderScreen from '../screens/QuizBuilderScreen';
 import RegisterScreen from '../screens/RegisterScreen';
+import ReviewScreen from '../screens/ReviewScreen';
+import RoomScreen from '../screens/RoomScreen';
+import SubmitScreen from '../screens/SubmitScreen';
 import { colors, fonts } from '../theme';
 
 const Stack = createNativeStackNavigator();
@@ -26,18 +32,8 @@ const navTheme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background
 
 const TABS = [
   { name: 'Beranda', icon: 'home', component: HomeScreen },
-  {
-    name: 'Nobar',
-    icon: 'tv',
-    component: PlaceholderScreen,
-    params: { icon: 'tv', title: 'Nobar', description: 'Buat ruang nobar atau gabung dengan kode, lalu nonton video yang sama dan tersinkron bersama teman.' },
-  },
-  {
-    name: 'Sumbang',
-    icon: 'plus-circle',
-    component: PlaceholderScreen,
-    params: { icon: 'plus-circle', title: 'Sumbang Video', description: 'Usulkan video YouTube yang bagus untuk dijadikan kelas mini. Kurator akan meninjaunya.' },
-  },
+  { name: 'Nobar', icon: 'tv', component: NobarScreen },
+  { name: 'Sumbang', icon: 'plus-circle', component: SubmitScreen },
   { name: 'Profil', icon: 'user', component: ProfileScreen },
 ];
 
@@ -57,7 +53,6 @@ function Tabs() {
           key={t.name}
           name={t.name}
           component={t.component}
-          initialParams={t.params}
           options={{ tabBarIcon: ({ color, size }) => <Feather name={t.icon} size={size} color={color} /> }}
         />
       ))}
@@ -97,6 +92,10 @@ export default function RootNavigator() {
           <>
             <Stack.Screen name="Tabs" component={Tabs} />
             <Stack.Screen name="ClassDetail" component={ClassDetailScreen} />
+            <Stack.Screen name="Player" component={PlayerScreen} />
+            <Stack.Screen name="Room" component={RoomScreen} options={{ gestureEnabled: false }} />
+            <Stack.Screen name="QuizBuilder" component={QuizBuilderScreen} />
+            <Stack.Screen name="Review" component={ReviewScreen} />
             <Stack.Screen name="Interests" component={InterestsScreen} initialParams={{ onboarding: false }} />
           </>
         )}
