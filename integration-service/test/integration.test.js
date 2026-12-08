@@ -90,6 +90,15 @@ test('pencocokan benda -> kelas mini memakai tag, tag umum saja tidak cukup', ()
   assert.deepEqual(matchClasses(scan('Sejarah dan Asal-Usul Batik'), classes).map((c) => c.id), [1]);
   assert.deepEqual(matchClasses(scan('Peran Selokan Mencegah Banjir'), classes).map((c) => c.id), [3]);
   assert.deepEqual(matchClasses(scan('Sejarah Kerajaan'), classes), [], 'hanya "sejarah" (umum) tidak cukup');
+  assert.deepEqual(matchClasses(scan('Sejarah dan Seni Budaya Banten'), [{ id: 8, tags: ['gamelan', 'seni', 'budaya'], videoCount: 4 }]), [], 'tag umum saja (seni, budaya) tidak cukup');
+  // Kasus nyata: scan "bunga" -> topik bermapel Matematika & Seni Budaya; tidak boleh cocok dengan Lingkaran/Gamelan.
+  const bunga = { object: 'bunga', detected: { name: 'bunga' }, topics: [
+    { title: 'Bagian-Bagian Tumbuhan dan Fungsinya', subject: 'Biologi', reason: '' },
+    { title: 'Menghitung Jumlah Kelopak Bunga', subject: 'Matematika', reason: 'Belajar matematika dari bunga' },
+    { title: 'Merangkai Bunga', subject: 'Seni Budaya', reason: 'seni dan budaya merangkai' },
+  ] };
+  const real = [{ id: 6, tags: ['lingkaran', 'matematika', 'roda', 'geometri'], videoCount: 3 }, { id: 8, tags: ['gamelan', 'musik', 'seni', 'budaya', 'jawa'], videoCount: 4 }];
+  assert.deepEqual(matchClasses(bunga, real), []);
   assert.deepEqual(matchClasses(scan('Membatik'), classes), [], 'harus kata utuh');
 });
 
@@ -106,7 +115,7 @@ test('scan nama benda (jalur HTTP live): topik LensAjar + kelas mini yang cocok'
   assert.equal(roda.body.data.aiGuess, false);
   assert.equal(roda.body.data.topics.length, 2);
   assert.deepEqual(roda.body.data.classes.map((c) => c.slug), ['lingkaran-di-sekitar-kita'], 'roda -> topik lingkaran -> kelas Lingkaran');
-  assert.deepEqual(roda.body.data.classes[0].matchedTags.sort(), ['lingkaran', 'matematika', 'roda']);
+  assert.deepEqual(roda.body.data.classes[0].matchedTags.sort(), ['lingkaran', 'roda']);
 
   const none = await call('POST', '/scan', { object: 'kursi' });
   assert.deepEqual(none.body.data.classes, [], 'benda tanpa topik -> tidak ada kelas');
