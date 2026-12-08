@@ -75,6 +75,9 @@ Pemakaian PahamIn (kelompok Nadine) di aplikasi NobarIlmu:
   GET  /classes/{id|slug}/context    { topic: ringkasan Wikipedia, nearby: "Coba di sekitarmu" LensAjar,
                                        faq: tanya-jawab PahamIn }
   GET  /classes/{id|slug}/discussion { topic, questions[] } pertanyaan pemantik PahamIn untuk Ruang Nobar
+  GET  /youtube/related?q=           video YouTube terkait (BELUM dikurasi) untuk topik tanpa kelas mini:
+                                     berbahasa Indonesia, 1–20 menit, boleh di-embed, cache 24 jam.
+                                     Butuh YOUTUBE_API_KEY (sama dengan backend/.env STB).
 
   Error: format sama dengan core { "error": { "code", "message" } }
     400 input salah · 401 belum login · 404 benda/topik tidak dikenal · 413 foto terlalu besar
@@ -102,7 +105,7 @@ Contoh:
     LENSAJAR_BASE_URL=http://localhost:4100/lensajar LENSAJAR_API_KEY=mock-key npm start
 
   Pengujian otomatis (butuh juga  npm install  di ../backend/core-service):
-    npm test                      # 14 skenario: LensAjar (scan, kuis, coba ulang, mati, cache) dan
+    npm test                      # 16 skenario (termasuk pencarian YouTube): LensAjar (scan, kuis, coba ulang, mati, cache) dan
                                   # PahamIn (pencocokan topik, diskusi, tanya-jawab, mati, cache)
 
 

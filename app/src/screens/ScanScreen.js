@@ -10,6 +10,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import AppText from '../components/AppText';
 import Button from '../components/Button';
 import ClassCard from '../components/ClassCard';
+import RelatedVideos from '../components/RelatedVideos';
 import ScreenHeader from '../components/ScreenHeader';
 import SourceBadge from '../components/SourceBadge';
 import StateView from '../components/StateView';
@@ -169,7 +170,7 @@ export default function ScanScreen({ navigation }) {
                   Kelas mini NobarIlmu yang cocok
                 </AppText>
                 {d.classes.length === 0 ? (
-                  <AppText style={{ color: colors.muted }}>Belum ada kelas mini untuk benda ini. Lihat topik belajar dari LensAjar di bawah.</AppText>
+                  <AppText style={{ color: colors.muted }}>Belum ada kelas mini untuk benda ini. Coba video terkait dari YouTube dan topik belajar dari LensAjar di bawah.</AppText>
                 ) : (
                   d.classes.map((c) => (
                     <View key={c.id} style={{ gap: 4 }}>
@@ -179,6 +180,8 @@ export default function ScanScreen({ navigation }) {
                   ))
                 )}
               </View>
+
+              {d.classes.length === 0 ? <RelatedVideos query={d.detected.name || d.object} navigation={navigation} /> : null}
 
               <View style={{ gap: 8 }}>
                 <AppText weight="extrabold" style={styles.h2}>

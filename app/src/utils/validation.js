@@ -106,3 +106,19 @@ export function validateQuiz({ question, options, correctIndex, atSecond }, dura
   return errors;
 }
 
+
+/** Form kurator "kelas baru" (aturan sama dengan server). @returns error per kolom; kosong = valid */
+export function validateNewClass({ title, category, description, tags }) {
+  const errors = {};
+  const t = (title || '').trim();
+  if (t.length < 3) errors.title = 'Judul minimal 3 karakter.';
+  else if (t.length > 80) errors.title = 'Judul maksimal 80 karakter.';
+  if (!category) errors.category = 'Pilih kategori.';
+  const d = (description || '').trim();
+  if (d.length < 10) errors.description = 'Deskripsi minimal 10 karakter.';
+  else if (d.length > 300) errors.description = 'Deskripsi maksimal 300 karakter.';
+  const tg = (tags || []).map((x) => x.trim()).filter(Boolean);
+  if (tg.length < 1 || tg.length > 6) errors.tags = 'Isi 1–6 tag, pisahkan dengan koma.';
+  else if (tg.some((x) => x.length < 2 || x.length > 30)) errors.tags = 'Setiap tag 2–30 karakter.';
+  return errors;
+}

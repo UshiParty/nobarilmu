@@ -18,6 +18,11 @@ const config = {
   pahaminApiKey: process.env.PAHAMIN_API_KEY || '',
   pahaminTimeoutMs: Number(process.env.PAHAMIN_TIMEOUT_MS || 5000),
 
+  // YouTube Data API v3: cari video terkait untuk topik yang belum punya kelas mini.
+  // Key sama dengan YOUTUBE_API_KEY di backend/.env STB. Kosong = fitur "video terkait" dimatikan.
+  youtubeApiKey: process.env.YOUTUBE_API_KEY || '',
+  youtubeBaseUrl: trim(process.env.YOUTUBE_BASE_URL) || 'https://www.googleapis.com/youtube/v3',
+
   wikipediaBaseUrl: trim(process.env.WIKIPEDIA_BASE_URL) || 'https://id.wikipedia.org/api/rest_v1',
   timeoutMs: Number(process.env.UPSTREAM_TIMEOUT_MS || 5000),
   userAgent: 'TugasBesar-TST/1.0 (kelompokfarizriko)',

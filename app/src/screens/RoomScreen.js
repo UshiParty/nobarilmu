@@ -1,11 +1,13 @@
 // Ruang nobar: semua anggota menonton video yang sama secara sinkron.
 // - Video diputar langsung dari YouTube di tiap HP; server hanya meneruskan perintah kecil lewat WebSocket.
 // - Hanya pemegang remote yang mengendalikan (putar/jeda/geser/ganti video); remote bisa dioper.
-// - Kuis Live: host menampilkan soal serentak; peserta menjawab sekali; hasil + kunci diumumkan.
+// - Kuis Live: soal tampil otomatis saat video host sampai di detiknya (atau host menampilkan manual);
+//   peserta menjawab sekali; hasil + kunci diumumkan.
 // - Diskusi: pertanyaan pemantik dari PahamIn (kelompok Nadine) yang bisa dikirim ke chat.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import AppText from '../components/AppText';
 import Button from '../components/Button';
@@ -53,6 +55,9 @@ export default function RoomScreen({ navigation, route }) {
   const roomRef = useRef(null);
   const bannerTimer = useRef(null);
   const lastProgressSave = useRef(0);
+  // Host: soal Kuis Live yang menunggu detiknya, dan yang sudah dicoba ditampilkan otomatis.
+  const [pendingQuizzes, setPendingQuizzes] = useState([]);
+  const autoStarted = useRef(new Set());
 
   roomRef.current = room;
   const isHost = !!room && room.host.id === user.id;
@@ -173,6 +178,45 @@ export default function RoomScreen({ navigation, route }) {
     };
   }, [code, connectTry, applyRoom, onMessage]);
 
+  // Host: muat soal yang masih "siap" setiap kembali ke ruang (mis. sesudah membuat soal di layar Kuis Live).
+  const isHostNow = !!room && room.host.id === user.id;
+  const loadPending = useCallback(async () => {
+    try {
+      const { data } = await Api.quizzes(code);
+      setPendingQuizzes(data.filter((q) => q.status === 'siap'));
+    } catch {
+      // gagal memuat tidak menghalangi nobar; host masih bisa menampilkan manual
+    }
+  }, [code]);
+  useFocusEffect(
+    useCallback(() => {
+      if (isHostNow && load.status === 'ready') loadPending();
+    }, [isHostNow, load.status, loadPending])
+  );
+
+  // Host: tampilkan kuis otomatis saat video sampai di detik yang ditentukan. Server lalu menjeda
+  // video dan mengirim soal ke semua anggota. Hanya HP host yang memicu, jadi tidak ada dobel.
+  useEffect(() => {
+    if (!isHostNow || !play || !room) return undefined;
+    const due = pendingQuizzes.filter((q) => q.videoId === room.video.id && !autoStarted.current.has(q.id));
+    if (!due.length) return undefined;
+    const t = setInterval(async () => {
+      if (quiz && !quiz.result) return; // masih ada kuis yang tampil
+      const cur = await playerRef.current?.getCurrentTime().catch(() => null);
+      if (typeof cur !== 'number') return;
+      const next = due.find((q) => q.atSecond <= cur + 0.5 && !autoStarted.current.has(q.id));
+      if (!next) return;
+      autoStarted.current.add(next.id);
+      try {
+        await Api.startQuiz(code, next.id);
+        setPendingQuizzes((list) => list.filter((q) => q.id !== next.id));
+      } catch (err) {
+        showBanner(`Kuis otomatis gagal ditampilkan: ${err.message}`);
+      }
+    }, 1000);
+    return () => clearInterval(t);
+  }, [isHostNow, play, room, pendingQuizzes, quiz, code]);
+
   // Koreksi selisih berkala + simpan progres belajar selama video diputar.
   useEffect(() => {
     if (!play) return undefined;
@@ -262,6 +306,9 @@ export default function RoomScreen({ navigation, route }) {
   }
 
   const startSec = expectedPosition(playbackRef.current || room, Date.now(), 0, room.video.durationSec);
+  const nextQuiz = pendingQuizzes
+    .filter((q) => q.videoId === room.video.id && !autoStarted.current.has(q.id))
+    .sort((a, b) => a.atSecond - b.atSecond)[0];
   const online = room.members.filter((m) => m.online).length;
 
   return (
@@ -317,6 +364,7 @@ export default function RoomScreen({ navigation, route }) {
         <AppText style={{ fontSize: 12, color: colors.muted }}>
           {formatTime(position)} / {formatTime(room.video.durationSec)} · {online} online ·{' '}
           {isHolder ? 'kamu pegang remote' : `remote: ${room.remoteHolder.name}`}
+          {isHost && nextQuiz ? ` · kuis otomatis di ${formatTime(nextQuiz.atSecond)}` : ''}
         </AppText>
       </View>
 

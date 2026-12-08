@@ -45,7 +45,26 @@ function toVideo(row) {
     position: row.position,
     status: row.status,
     thumbnailUrl: thumbnailUrl(row.youtube_id),
+    ...(row.proposed_topic ? { proposedTopic: row.proposed_topic } : {}),
   };
+}
+
+/** "Mengenal Bunga!" -> "mengenal-bunga" */
+function slugify(title) {
+  return title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
+
+function publishedClass(id, field = 'classId') {
+  if (!db.prepare("SELECT 1 FROM classes WHERE id = ? AND status = 'terbit'").get(id)) {
+    throw badRequest('Kelas mini tujuan tidak ditemukan', { field });
+  }
+  return id;
 }
 
 function findClass(idOrSlug) {
@@ -78,6 +97,25 @@ router.get('/classes', requireUserOrApiKey, (req, res) => {
                GROUP BY c.id ORDER BY c.id`;
   const rows = db.prepare(sql).all(...params);
   res.json({ data: rows.map(toClassSummary) });
+});
+
+// Kurator membuat kelas mini baru (mis. untuk menampung usulan video topik baru dari pengguna).
+// Kelas baru kosong sampai kurator menyetujui video ke dalamnya.
+router.post('/classes', requireUser, requireRole('kurator'), (req, res) => {
+  const b = req.body || {};
+  const title = v.str(b.title, 'title', { min: 3, max: 80 });
+  const category = v.oneOf(b.category, 'category', v.INTERESTS);
+  const description = v.str(b.description, 'description', { min: 10, max: 300 });
+  if (!Array.isArray(b.tags) || b.tags.length < 1 || b.tags.length > 6) throw badRequest('Tag harus 1–6', { field: 'tags' });
+  const tags = [...new Set(b.tags.map((t, i) => v.str(t, `tags[${i}]`, { min: 2, max: 30 }).toLowerCase()))];
+  const wikiTitle = b.wikiTitle ? v.str(b.wikiTitle, 'wikiTitle', { max: 80 }) : null;
+  const slug = slugify(title);
+  if (!slug) throw badRequest('Judul harus mengandung huruf atau angka', { field: 'title' });
+  if (db.prepare('SELECT 1 FROM classes WHERE slug = ?').get(slug)) throw conflict('Kelas dengan judul ini sudah ada');
+  const { lastInsertRowid } = db
+    .prepare('INSERT INTO classes (slug, title, description, category, tags, wiki_title) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(slug, title, description, category, JSON.stringify(tags), wikiTitle);
+  res.status(201).json({ data: { id: Number(lastInsertRowid), slug, title, category, tags, description, wikiTitle, videoCount: 0 } });
 });
 
 // Rekomendasi (supporting: Rekomendasi Minat) dari minat + riwayat tontonan.
@@ -216,15 +254,16 @@ router.post(
   requireUser,
   ah(async (req, res) => {
     const youtubeId = v.youtubeId(req.body.youtubeUrl);
-    const classId = v.int(req.body.classId, 'classId', { min: 1 });
+    // Tujuan: kelas mini yang sudah ada (classId), ATAU topik baru (proposedTopic) bila belum ada
+    // kelasnya, mis. "bunga" dari hasil scan. Kurator memilih / membuat kelasnya saat meninjau.
+    const hasClass = req.body.classId !== undefined && req.body.classId !== null && req.body.classId !== '';
+    const classId = hasClass ? publishedClass(v.int(req.body.classId, 'classId', { min: 1 })) : null;
+    const proposedTopic = hasClass ? null : v.str(req.body.proposedTopic, 'proposedTopic', { min: 2, max: 60 }).toLowerCase();
     const reason = v.str(req.body.reason, 'reason', { min: 20, max: 500 });
-    if (!db.prepare("SELECT 1 FROM classes WHERE id = ? AND status = 'terbit'").get(classId)) {
-      throw badRequest('Kelas mini tujuan tidak ditemukan', { field: 'classId' });
-    }
-    const dup = db
-      .prepare("SELECT 1 FROM videos WHERE youtube_id = ? AND class_id = ? AND status != 'ditolak'")
-      .get(youtubeId, classId);
-    if (dup) throw conflict('Video ini sudah ada atau sedang ditinjau di kelas tersebut');
+    const dup = hasClass
+      ? db.prepare("SELECT 1 FROM videos WHERE youtube_id = ? AND class_id = ? AND status != 'ditolak'").get(youtubeId, classId)
+      : db.prepare("SELECT 1 FROM videos WHERE youtube_id = ? AND class_id IS NULL AND status = 'menunggu'").get(youtubeId);
+    if (dup) throw conflict('Video ini sudah ada atau sedang ditinjau');
 
     const meta = await fetchVideoMeta(youtubeId);
     if (meta.embeddable === false) {
@@ -237,10 +276,10 @@ router.post(
 
     const { lastInsertRowid } = db
       .prepare(
-        `INSERT INTO videos (youtube_id, title, duration_sec, class_id, status, submitted_by, reason)
-         VALUES (?, ?, ?, ?, 'menunggu', ?, ?)`
+        `INSERT INTO videos (youtube_id, title, duration_sec, class_id, status, submitted_by, reason, proposed_topic)
+         VALUES (?, ?, ?, ?, 'menunggu', ?, ?, ?)`
       )
-      .run(youtubeId, title, durationSec, classId, req.user.id, reason);
+      .run(youtubeId, title, durationSec, classId, req.user.id, reason, proposedTopic);
     const row = db.prepare('SELECT * FROM videos WHERE id = ?').get(Number(lastInsertRowid));
     res.status(201).json({ data: toVideo(row), message: 'Terima kasih! Video akan ditinjau kurator.' });
   })
@@ -260,14 +299,24 @@ router.patch('/videos/:id/review', requireUser, requireRole('kurator'), (req, re
   if (decision === 'disetujui' && duration < 1) {
     throw badRequest('Isi durationSec dulu sebelum menyetujui (durasi video belum diketahui)', { field: 'durationSec' });
   }
+  // Usulan topik baru belum punya kelas: kurator wajib memilih (atau membuat) kelas tujuannya.
+  let classId = row.class_id;
+  if (req.body.classId !== undefined && req.body.classId !== null) classId = publishedClass(v.int(req.body.classId, 'classId', { min: 1 }));
+  if (decision === 'disetujui' && !classId) {
+    throw badRequest('Pilih atau buat kelas mini tujuan untuk usulan topik baru ini', { field: 'classId' });
+  }
+  if (decision === 'disetujui') {
+    const dup = db.prepare("SELECT 1 FROM videos WHERE youtube_id = ? AND class_id = ? AND status = 'disetujui' AND id != ?").get(row.youtube_id, classId, id);
+    if (dup) throw conflict('Video ini sudah ada di kelas tujuan');
+  }
   const position =
     decision === 'disetujui'
-      ? db.prepare("SELECT COALESCE(MAX(position), 0) + 1 AS p FROM videos WHERE class_id = ? AND status = 'disetujui'").get(row.class_id).p
+      ? db.prepare("SELECT COALESCE(MAX(position), 0) + 1 AS p FROM videos WHERE class_id = ? AND status = 'disetujui'").get(classId).p
       : row.position;
 
   db.prepare(
-    'UPDATE videos SET status = ?, review_note = ?, reviewed_by = ?, duration_sec = ?, position = ? WHERE id = ?'
-  ).run(decision, note, req.user.id, duration, position, id);
+    'UPDATE videos SET status = ?, review_note = ?, reviewed_by = ?, duration_sec = ?, position = ?, class_id = ? WHERE id = ?'
+  ).run(decision, note, req.user.id, duration, position, classId, id);
   res.json({ data: toVideo(db.prepare('SELECT * FROM videos WHERE id = ?').get(id)) });
 });
 

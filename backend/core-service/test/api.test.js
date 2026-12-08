@@ -203,3 +203,54 @@ test('Nobar + Kuis Live: alur lengkap host dan peserta', async () => {
   await call('POST', `/rooms/${room.code}/close`, { token: host });
   assert.equal((await g.next('closed')).type, 'closed');
 });
+
+test('Kurator membuat kelas baru; usulan video topik baru disetujui ke kelas itu', async () => {
+  const kurator = await login('kurator@nobarilmu.test');
+  const riko = await login('riko@nobarilmu.test');
+
+  // Pengguna biasa tidak boleh membuat kelas.
+  const forbidden = await call('POST', '/classes', { token: riko, body: { title: 'Mengenal Bunga', category: 'Sains', description: 'Bagian-bagian bunga.', tags: ['bunga'] } });
+  assert.equal(forbidden.status, 403);
+
+  // Usulan video untuk topik yang belum punya kelas (mis. hasil scan "bunga").
+  const sub = await call('POST', '/videos', {
+    token: riko,
+    body: { youtubeUrl: 'https://youtu.be/abcdefghijk', proposedTopic: 'Bunga', reason: 'Menjelaskan bagian-bagian bunga dengan jelas', durationSec: 200, title: 'Bagian Bunga' },
+  });
+  assert.equal(sub.status, 201, JSON.stringify(sub.body));
+  assert.equal(sub.body.data.proposedTopic, 'bunga');
+  assert.equal(sub.body.data.classId, null);
+  const noTarget = await call('POST', '/videos', { token: riko, body: { youtubeUrl: 'https://youtu.be/abcdefghijj', reason: 'Alasan yang cukup panjang di sini' } });
+  assert.equal(noTarget.status, 400, 'harus ada classId atau proposedTopic');
+
+  const pending = await call('GET', '/videos/pending', { token: kurator });
+  assert.equal(pending.body.data.find((x) => x.id === sub.body.data.id).proposedTopic, 'bunga');
+
+  // Menyetujui tanpa kelas tujuan ditolak.
+  const noClass = await call('PATCH', `/videos/${sub.body.data.id}/review`, { token: kurator, body: { decision: 'disetujui' } });
+  assert.equal(noClass.status, 400);
+  assert.equal(noClass.body.error.details.field, 'classId');
+
+  // Validasi kelas baru.
+  const badCat = await call('POST', '/classes', { token: kurator, body: { title: 'Mengenal Bunga', category: 'Botani', description: 'Bagian-bagian bunga.', tags: ['bunga'] } });
+  assert.equal(badCat.status, 400);
+
+  const cls = await call('POST', '/classes', {
+    token: kurator,
+    body: { title: 'Mengenal Bunga!', category: 'Sains', description: 'Bagian-bagian bunga dan fungsinya.', tags: ['Bunga', 'tumbuhan', 'bunga'], wikiTitle: 'Bunga' },
+  });
+  assert.equal(cls.status, 201);
+  assert.equal(cls.body.data.slug, 'mengenal-bunga');
+  assert.deepEqual(cls.body.data.tags, ['bunga', 'tumbuhan']);
+  const dupCls = await call('POST', '/classes', { token: kurator, body: { title: 'Mengenal bunga', category: 'Sains', description: 'Duplikat judul kelas.', tags: ['bunga'] } });
+  assert.equal(dupCls.status, 409);
+
+  const ok = await call('PATCH', `/videos/${sub.body.data.id}/review`, { token: kurator, body: { decision: 'disetujui', classId: cls.body.data.id } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.data.classId, cls.body.data.id);
+
+  const detail = await call('GET', '/classes/mengenal-bunga', { token: riko });
+  assert.equal(detail.body.data.videos.length, 1);
+  const byTag = await call('GET', '/classes?tag=bunga', { token: riko });
+  assert.deepEqual(byTag.body.data.map((c) => c.slug), ['mengenal-bunga']);
+});

@@ -140,6 +140,12 @@ CREATE TABLE IF NOT EXISTS quiz_answers (
 );
 `);
 
+// Migrasi kecil untuk database yang sudah ada (STB): kolom topik usulan pada video sumbangan
+// yang belum punya kelas mini. ALTER TABLE ADD COLUMN aman dan tidak menghapus data.
+if (!db.prepare('PRAGMA table_info(videos)').all().some((c) => c.name === 'proposed_topic')) {
+  db.exec('ALTER TABLE videos ADD COLUMN proposed_topic TEXT');
+}
+
 /** Jalankan fungsi di dalam satu transaksi. */
 function transaction(fn) {
   db.exec('BEGIN');

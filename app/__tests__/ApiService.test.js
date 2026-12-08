@@ -82,6 +82,18 @@ test('Integration: scan benda (LensAjar) memakai alamat layanan integrasi', asyn
   expect(JSON.parse(opts.body)).toEqual({ object: 'roda' });
 });
 
+test('Integration: video YouTube terkait', async () => {
+  fetch.mockReturnValue(json(200, { data: { videos: [] } }));
+  await Integration.youtubeRelated('bunga mawar');
+  expect(fetch.mock.calls[0][0]).toBe('https://contoh-int.test/api/youtube/related?q=bunga%20mawar');
+});
+
+test('Api: usulan topik baru dikirim tanpa classId', async () => {
+  fetch.mockReturnValue(json(201, { data: {} }));
+  await Api.submitVideo({ youtubeUrl: 'https://youtu.be/abcdefghijk', proposedTopic: 'bunga', reason: 'alasan panjang sekali di sini' });
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ youtubeUrl: 'https://youtu.be/abcdefghijk', proposedTopic: 'bunga', reason: 'alasan panjang sekali di sini' });
+});
+
 test('Integration: bahan diskusi PahamIn per kelas', async () => {
   fetch.mockReturnValue(json(200, { data: { questions: [] } }));
   await Integration.discussion(1);

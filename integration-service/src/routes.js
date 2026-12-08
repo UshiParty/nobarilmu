@@ -7,6 +7,7 @@ const core = require('./adapters/core');
 const lensajar = require('./adapters/lensajar');
 const pahamin = require('./adapters/pahamin');
 const wikipedia = require('./adapters/wikipedia');
+const youtube = require('./adapters/youtube');
 const { matchClasses, bestTopicForClass, pahaminTopicForClass } = require('./lib/match');
 const { HttpError, UpstreamError } = require('./lib/http');
 
@@ -50,7 +51,7 @@ router.get(
       status: 'ok',
       service: 'nobarilmu-integration',
       core: coreOk ? 'up' : 'down',
-      upstreams: { lensajar: lensajar.mode(), pahamin: pahamin.mode(), wikipedia: 'live' },
+      upstreams: { lensajar: lensajar.mode(), pahamin: pahamin.mode(), wikipedia: 'live', youtube: youtube.enabled() ? 'live' : 'off' },
       time: new Date().toISOString(),
     });
   })
@@ -152,6 +153,29 @@ router.get(
 
     const [topic, nearby, faq] = await Promise.all([topicP, nearbyP, faqP]);
     res.json({ data: { classId: cls.id, topic, nearby, faq } });
+  })
+);
+
+// ---------- Video terkait dari YouTube (belum dikurasi) ----------
+// Untuk topik yang belum punya kelas mini (mis. scan "bunga"). Pengguna bisa menonton langsung dan
+// mengusulkannya ke kurator (POST /videos di core dengan proposedTopic). Tidak pernah langsung jadi kelas.
+
+router.get(
+  '/youtube/related',
+  requireUser,
+  ah(async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (q.length < 2 || q.length > 60) throw bad('Kata kunci 2–60 huruf', 'q');
+    const base = { source: youtube.SERVICE, mode: 'live', curated: false, query: q };
+    if (!youtube.enabled()) {
+      return res.json({ data: { ...base, mode: 'off', status: 'unavailable', message: 'Pencarian YouTube belum diatur (YOUTUBE_API_KEY di layanan integrasi).', videos: [] } });
+    }
+    try {
+      const r = await youtube.related(q);
+      res.json({ data: { ...base, status: r.value.length ? r.status : 'empty', videos: r.value } });
+    } catch (err) {
+      res.json({ data: { ...base, ...unavailable(youtube.SERVICE, 'live', err), videos: [] } });
+    }
   })
 );
 

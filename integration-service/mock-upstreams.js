@@ -46,6 +46,31 @@ function createMockApp({ failNext = { count: 0 } } = {}) {
     res.json(pahamin.handle(req.originalUrl.replace('/pahamin/public/v1', '')));
   });
 
+  // --- YouTube Data API v3 (search.list + videos.list), bentuk respons sama dengan API asli ---
+  const YT = [
+    { id: 'bungaID0001', title: 'Bagian-bagian Bunga &amp; Fungsinya', ch: 'Kanal Sains', dur: 'PT4M30S', embed: true, lang: 'id' },
+    { id: 'bungaEN0002', title: 'Parts of a Flower', ch: 'English Science', dur: 'PT5M', embed: true, lang: 'en' },
+    { id: 'bungaLONG03', title: 'Kuliah Botani 2 Jam', ch: 'Kampus', dur: 'PT2H', embed: true, lang: 'id' },
+    { id: 'bungaNOEMB4', title: 'Bunga Langka', ch: 'TV', dur: 'PT3M', embed: false },
+    { id: 'bungaSHORT5', title: 'Bunga #shorts', ch: 'Kreator', dur: 'PT30S', embed: true },
+  ];
+  app.get('/youtube/search', (req, res) => {
+    if (req.query.key !== MOCK_KEY) return res.status(400).json({ error: { message: 'API key not valid' } });
+    const items = String(req.query.q).includes('bunga') ? YT.map((v) => ({ id: { kind: 'youtube#video', videoId: v.id } })) : [];
+    res.json({ items });
+  });
+  app.get('/youtube/videos', (req, res) => {
+    const ids = String(req.query.id).split(',');
+    res.json({
+      items: YT.filter((v) => ids.includes(v.id)).map((v) => ({
+        id: v.id,
+        snippet: { title: v.title, channelTitle: v.ch, ...(v.lang ? { defaultAudioLanguage: v.lang } : {}) },
+        contentDetails: { duration: v.dur },
+        status: { embeddable: v.embed },
+      })),
+    });
+  });
+
   // --- Pengganti Wikipedia untuk pengujian tanpa internet ---
   app.get('/wiki/page/summary/:title', (req, res) =>
     res.json({

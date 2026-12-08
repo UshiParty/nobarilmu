@@ -78,7 +78,7 @@ test('tanpa login ditolak', async () => {
 test('health melaporkan mode LensAjar', async () => {
   const r = await call('GET', '/health', undefined, { auth: false });
   assert.equal(r.body.core, 'up');
-  assert.deepEqual(r.body.upstreams, { lensajar: 'mock', pahamin: 'mock', wikipedia: 'live' });
+  assert.deepEqual(r.body.upstreams, { lensajar: 'mock', pahamin: 'mock', wikipedia: 'live', youtube: 'off' });
 });
 
 test('pencocokan benda -> kelas mini memakai tag, tag umum saja tidak cukup', () => {
@@ -217,4 +217,35 @@ test('PahamIn mati -> bagian diskusi "tidak tersedia", halaman tetap jalan', asy
   const cachedR = await call('GET', '/classes/asal-usul-batik/discussion');
   assert.equal(cachedR.body.data.questions.length, 2);
   config.pahaminBaseUrl = '';
+});
+
+// ---------------- YouTube: video terkait (belum dikurasi) ----------------
+
+test('YouTube: tanpa key -> fitur mati dengan pesan jelas', async () => {
+  config.youtubeApiKey = '';
+  const r = await call('GET', '/youtube/related?q=bunga');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.data.status, 'unavailable');
+  assert.match(r.body.data.message, /YOUTUBE_API_KEY/);
+});
+
+test('YouTube: hanya video Indonesia, 1–20 menit, boleh di-embed; ditandai belum dikurasi', async () => {
+  config.youtubeApiKey = MOCK_KEY;
+  config.youtubeBaseUrl = `${mockUrl}/youtube`;
+  const r = await call('GET', '/youtube/related?q=Bunga');
+  assert.equal(r.body.data.curated, false);
+  assert.deepEqual(r.body.data.videos.map((v) => v.youtubeId), ['bungaID0001'], 'buang: bahasa Inggris, 2 jam, embed mati, 30 detik');
+  assert.equal(r.body.data.videos[0].title, 'Bagian-bagian Bunga & Fungsinya');
+  assert.equal(r.body.data.videos[0].durationSec, 270);
+  const none = await call('GET', '/youtube/related?q=xyzxyz');
+  assert.equal(none.body.data.status, 'empty');
+  assert.equal((await call('GET', '/youtube/related?q=a')).status, 400);
+
+  // YouTube mati -> hasil yang pernah ada tetap dari cache.
+  config.youtubeBaseUrl = 'http://127.0.0.1:9';
+  const cachedR = await call('GET', '/youtube/related?q=bunga');
+  assert.equal(cachedR.body.data.videos.length, 1);
+  const down = await call('GET', '/youtube/related?q=kupu-kupu');
+  assert.equal(down.body.data.status, 'unavailable');
+  config.youtubeApiKey = '';
 });

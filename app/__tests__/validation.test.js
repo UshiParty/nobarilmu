@@ -5,6 +5,7 @@ import {
   validateName,
   validateNote,
   validateObjectName,
+  validateNewClass,
   validatePassword,
   validateQuiz,
   validateReason,
@@ -87,4 +88,13 @@ describe('Kuis Live', () => {
     const fromLensAjar = { question: 'Rumus luas lingkaran…', options: ['pi x d', '2 pi r', 'pi x r^2', 'r x r'], correctIndex: 2, atSecond: 0 };
     expect(validateQuiz(fromLensAjar, 481)).toEqual({});
   });
+});
+
+test('form kelas baru kurator (aturan sama dengan server)', () => {
+  const ok = { title: 'Mengenal Bunga', category: 'Sains', description: 'Bagian-bagian bunga.', tags: ['bunga'] };
+  expect(validateNewClass(ok)).toEqual({});
+  expect(validateNewClass({ ...ok, title: 'Bu' }).title).toMatch(/minimal 3/);
+  expect(validateNewClass({ ...ok, category: null }).category).toBeDefined();
+  expect(validateNewClass({ ...ok, tags: [] }).tags).toMatch(/1–6/);
+  expect(validateNewClass({ ...ok, description: 'pendek' }).description).toMatch(/minimal 10/);
 });

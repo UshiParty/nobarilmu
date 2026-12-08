@@ -127,13 +127,14 @@ Keterangan auth: **–** publik · **JWT** login · **Key** JWT atau API key · 
 | Method | Path | Auth | Fungsi |
 | --- | --- | --- | --- |
 | GET | `/classes?q=&category=&tag=` | Key | Daftar / cari kelas mini (`tag` = tag persis, dipakai kelompok scan benda) |
+| POST | `/classes` | Kurator | Buat kelas mini baru (judul, kategori, tag, deskripsi) |
 | GET | `/classes/recommended` | JWT | Rekomendasi dari minat + riwayat |
 | GET | `/classes/{id atau slug}` | Key | Detail kelas + daftar video (+ progres bila login) |
 | GET | `/videos/{id}` | Key | Detail video |
-| POST | `/videos` | JWT | Sumbang video YouTube (status `menunggu`) |
+| POST | `/videos` | JWT | Sumbang video YouTube (status `menunggu`) ke kelas (`classId`) atau sebagai **topik baru** (`proposedTopic`) |
 | GET | `/videos/submissions/mine` | JWT | Status video yang saya sumbang |
 | GET | `/videos/pending` | Kurator | Antrean sumbangan |
-| PATCH | `/videos/{id}/review` | Kurator | Setujui / tolak sumbangan |
+| PATCH | `/videos/{id}/review` | Kurator | Setujui / tolak sumbangan; usulan topik baru wajib diberi `classId` tujuan |
 
 ### Catatan Detik
 
@@ -378,8 +379,9 @@ eas build -p android --profile preview   # Aplikasi_Release.apk (URL https di ea
 | Nobar (tab) | Gabung dengan kode, buat ruang dari kelas, ruang publik | `/rooms`, `/rooms/{kode}/join` |
 | Ruang Nobar | Video sinkron (WebSocket), remote & oper remote, chat, reaksi, Kuis Live, tab **Diskusi** (PahamIn) | `wss://…/ws/rooms/{kode}`, `/rooms/{kode}/*`, integrasi `/classes/{id}/discussion` |
 | Kuis Live (host) | Soal manual, atau **soal dari LensAjar** (kelompok Dita) yang diperiksa & disunting host | `/rooms/{kode}/quizzes*`, integrasi `/scan`, `/lensajar/topics/{id}` |
-| Sumbang (tab) | Usulkan video YouTube, status usulan | `/videos`, `/videos/submissions/mine` |
-| Antrean tinjauan (kurator) | Setujui / tolak sumbangan | `/videos/pending`, `/videos/{id}/review` |
+| Sumbang (tab) | Usulkan video YouTube ke kelas yang ada atau sebagai **topik baru**, status usulan | `/videos`, `/videos/submissions/mine` |
+| Video terkait (Scan & pencarian) | Topik tanpa kelas mini → video YouTube **belum dikurasi**, tonton langsung, **Usulkan ke kurator** | integrasi `/youtube/related` |
+| Antrean tinjauan (kurator) | Setujui / tolak sumbangan; untuk topik baru pilih kelas atau **buat kelas baru** | `/videos/pending`, `/videos/{id}/review`, `POST /classes` |
 | Profil | Statistik, lanjut nonton, ubah minat, keluar | `/users/me/stats`, `/users/me/history` |
 
 Kalau API kelompok lain atau layanan integrasi mati, bagian itu menampilkan label "tidak tersedia" atau "data tersimpan", dan fitur lain tetap jalan.

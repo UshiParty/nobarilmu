@@ -98,10 +98,12 @@ export const Api = {
   searchClasses: (q) => get(`/classes?q=${enc(q)}`),
   recommendedClasses: () => get('/classes/recommended'),
   classDetail: (id) => get(`/classes/${enc(id)}`),
-  submitVideo: ({ youtubeUrl, classId, reason }) => post('/videos', { youtubeUrl, classId, reason }),
+  // Tujuan: classId (kelas yang ada) atau proposedTopic (topik yang belum punya kelas)
+  submitVideo: ({ youtubeUrl, classId, proposedTopic, reason }) => post('/videos', { youtubeUrl, classId, proposedTopic, reason }),
+  createClass: ({ title, category, description, tags, wikiTitle }) => post('/classes', { title, category, description, tags, wikiTitle }),
   mySubmissions: () => get('/videos/submissions/mine'),
   pendingVideos: () => get('/videos/pending'),
-  reviewVideo: (id, { decision, note, durationSec }) => request('PATCH', `/videos/${id}/review`, { body: { decision, note, durationSec } }),
+  reviewVideo: (id, { decision, note, durationSec, classId }) => request('PATCH', `/videos/${id}/review`, { body: { decision, note, durationSec, classId } }),
 
   // Catatan Detik
   notes: (videoId, sort = 'time') => get(`/videos/${videoId}/notes?sort=${sort}`),
@@ -144,6 +146,8 @@ export const Integration = {
   // Scan benda (LensAjar): { object: 'roda' } atau { image: '<base64>', mimeType: 'image/jpeg' }
   // -> topik belajar + kelas mini NobarIlmu yang cocok
   scan: (input) => integration('POST', '/scan', { body: input, timeoutMs: SLOW_TIMEOUT_MS }),
+  // Video YouTube terkait (BELUM dikurasi) untuk topik yang belum punya kelas mini
+  youtubeRelated: (q) => integration('GET', `/youtube/related?q=${enc(q)}`),
   // Pertanyaan pemantik diskusi untuk Ruang Nobar (PahamIn, kelompok Nadine)
   discussion: (classId) => integration('GET', `/classes/${enc(classId)}/discussion`, { timeoutMs: SLOW_TIMEOUT_MS }),
   // Materi satu topik LensAjar: ringkasan, poin penting, aktivitas, soal kuis

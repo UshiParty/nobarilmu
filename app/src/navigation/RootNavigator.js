@@ -24,6 +24,7 @@ import ReviewScreen from '../screens/ReviewScreen';
 import RoomScreen from '../screens/RoomScreen';
 import ScanScreen from '../screens/ScanScreen';
 import SubmitScreen from '../screens/SubmitScreen';
+import WatchYoutubeScreen from '../screens/WatchYoutubeScreen';
 import { colors, fonts } from '../theme';
 
 const Stack = createNativeStackNavigator();
@@ -98,6 +99,7 @@ export default function RootNavigator() {
             <Stack.Screen name="QuizBuilder" component={QuizBuilderScreen} />
             <Stack.Screen name="Review" component={ReviewScreen} />
             <Stack.Screen name="Scan" component={ScanScreen} />
+            <Stack.Screen name="WatchYoutube" component={WatchYoutubeScreen} />
             <Stack.Screen name="Interests" component={InterestsScreen} initialParams={{ onboarding: false }} />
           </>
         )}

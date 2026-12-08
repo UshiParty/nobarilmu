@@ -1,5 +1,5 @@
 // Tab Sumbang: usulkan video YouTube untuk kelas mini. Video baru tampil setelah disetujui kurator.
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -21,10 +21,12 @@ export const SUBMISSION_STATUS = {
   ditolak: { label: 'Ditolak', bg: colors.dangerBg, fg: colors.dangerText },
 };
 
-export default function SubmitScreen({ navigation }) {
+export default function SubmitScreen({ navigation, route }) {
   const { user } = useAuth();
   const [url, setUrl] = useState('');
-  const [classId, setClassId] = useState(null);
+  const [classId, setClassId] = useState(null); // null + topic = usulan topik baru
+  const [newTopic, setNewTopic] = useState(false);
+  const [topic, setTopic] = useState('');
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
@@ -43,12 +45,28 @@ export default function SubmitScreen({ navigation }) {
     }, [load])
   );
 
+  // Datang dari "Video terkait (belum dikurasi)": link & topik usulan sudah terisi.
+  const prefill = route.params && route.params.prefillAt;
+  useEffect(() => {
+    if (!prefill) return;
+    setUrl(route.params.youtubeUrl || '');
+    if (route.params.proposedTopic) {
+      setNewTopic(true);
+      setClassId(null);
+      setTopic(route.params.proposedTopic);
+    }
+    setErrors({});
+    setSuccess(null);
+    // hanya saat parameter prefill baru datang
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill]);
+
   const ytId = youtubeIdFromUrl(url);
 
   const submit = async () => {
     const next = {
       youtubeUrl: validateYoutubeUrl(url),
-      classId: classId ? null : 'Pilih kelas mini tujuan.',
+      classId: newTopic ? (topic.trim().length < 2 ? 'Tulis topik usulan, minimal 2 huruf.' : null) : classId ? null : 'Pilih kelas mini tujuan, atau pilih Topik baru.',
       reason: validateReason(reason),
     };
     setErrors(next);
@@ -56,15 +74,22 @@ export default function SubmitScreen({ navigation }) {
     if (next.youtubeUrl || next.classId || next.reason) return;
     setSending(true);
     try {
-      const res = await Api.submitVideo({ youtubeUrl: url.trim(), classId, reason: reason.trim() });
+      const res = await Api.submitVideo({
+        youtubeUrl: url.trim(),
+        ...(newTopic ? { proposedTopic: topic.trim() } : { classId }),
+        reason: reason.trim(),
+      });
       setSuccess(res.message || 'Terima kasih! Video akan ditinjau kurator.');
       setUrl('');
       setReason('');
       setClassId(null);
+      setNewTopic(false);
+      setTopic('');
       load();
     } catch (err) {
       const field = err.details && err.details.field;
-      if (field && ['youtubeUrl', 'classId', 'reason'].includes(field)) setErrors({ [field]: err.message });
+      if (field === 'proposedTopic') setErrors({ classId: err.message });
+      else if (field && ['youtubeUrl', 'classId', 'reason'].includes(field)) setErrors({ [field]: err.message });
       else setErrors({ form: err.message });
     } finally {
       setSending(false);
@@ -126,14 +151,36 @@ export default function SubmitScreen({ navigation }) {
                 <Chip
                   key={c.id}
                   label={c.title}
-                  selected={classId === c.id}
+                  selected={!newTopic && classId === c.id}
                   onPress={() => {
                     setClassId(c.id);
+                    setNewTopic(false);
                     setErrors((e) => ({ ...e, classId: null }));
                   }}
                 />
               ))}
+              <Chip
+                label="+ Topik baru"
+                selected={newTopic}
+                onPress={() => {
+                  setNewTopic(true);
+                  setClassId(null);
+                  setErrors((e) => ({ ...e, classId: null }));
+                }}
+              />
             </View>
+            {newTopic ? (
+              <TextField
+                label="Topik usulan (belum ada kelasnya)"
+                placeholder="Mis. bunga"
+                value={topic}
+                onChangeText={(t) => {
+                  setTopic(t);
+                  setErrors((e) => ({ ...e, classId: null }));
+                }}
+                maxLength={60}
+              />
+            ) : null}
             {errors.classId ? (
               <AppText weight="medium" style={{ color: colors.error, fontSize: 13 }}>
                 {errors.classId}
@@ -177,7 +224,7 @@ export default function SubmitScreen({ navigation }) {
                       {s.title}
                     </AppText>
                     <AppText style={{ fontSize: 12, color: colors.muted }} numberOfLines={2}>
-                      {s.classTitle}
+                      {s.classTitle || (s.proposedTopic ? `Topik baru: ${s.proposedTopic}` : '')}
                       {s.reviewNote ? ` · Catatan kurator: ${s.reviewNote}` : ''}
                     </AppText>
                   </View>

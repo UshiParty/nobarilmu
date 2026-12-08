@@ -159,7 +159,8 @@ function QuestionEditor({ value, onChange, errors = {} }) {
           </AppText>
         ) : null}
       </View>
-      <TextField label="Tampilkan di detik (mm:ss)" value={value.at} onChangeText={(t) => set({ at: t })} error={errors.atSecond} keyboardType="numbers-and-punctuation" />
+      <TextField label="Tampil otomatis di detik (mm:ss)" value={value.at} onChangeText={(t) => set({ at: t })} error={errors.atSecond} keyboardType="numbers-and-punctuation" />
+      <AppText style={{ fontSize: 12, color: colors.muted, marginTop: -6 }}>Saat video sampai di detik ini, soal muncul di semua HP dan video dijeda. Bisa juga ditampilkan manual lewat tombol Tampilkan.</AppText>
       <TextField label="Penjelasan kunci (opsional)" value={value.explanation} onChangeText={(t) => set({ explanation: t })} autoCapitalize="sentences" multiline maxLength={300} />
     </View>
   );
