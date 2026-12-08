@@ -54,6 +54,14 @@ export function validateReason(value) {
   return null;
 }
 
+/** Nama benda untuk scan LensAjar: 2–60 huruf. */
+export function validateObjectName(value) {
+  const v = (value || '').trim();
+  if (v.length < 2) return 'Ketik nama benda, minimal 2 huruf.';
+  if (v.length > 60) return 'Nama benda maksimal 60 huruf.';
+  return null;
+}
+
 export function validateNote(value) {
   const v = (value || '').trim();
   if (!v) return 'Catatan wajib diisi.';
@@ -98,9 +106,3 @@ export function validateQuiz({ question, options, correctIndex, atSecond }, dura
   return errors;
 }
 
-export function validateExplanation(value) {
-  const v = (value || '').trim();
-  if (v.length < 30) return `Jelaskan dulu dengan kata-katamu sendiri, minimal 30 karakter (sekarang ${v.length}).`;
-  if (v.length > 1000) return 'Penjelasan maksimal 1000 karakter.';
-  return null;
-}

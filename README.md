@@ -49,9 +49,9 @@ Tugas Besar II3160 Teknologi Sistem Terintegrasi × II3140 Pengembangan Aplikasi
   STB hanya menyimpan data dan meneruskan perintah sinkron (play/pause/detik) berukuran kecil.
 
   Layanan integrasi (laptop / server lain, BUKAN STB)  ── integration-service/
-     ├─ AI kelompok Andin     → soal Kuis Live (host wajib menjelaskan dulu)
-     ├─ Scan kelompok Dita    → "Cari di sekitarmu" & "Lagi sering di-scan"
-     └─ Wikipedia             → ringkasan topik kelas mini
+     ├─ LensAjar (kelompok Dita)          → Scan benda, soal Kuis Live, "Coba di sekitarmu"
+     ├─ PahamIn (kelompok Nadine)         → "Diskusi" di Ruang Nobar, "Uji pahammu" di Detail Kelas
+     └─ Wikipedia                         → ringkasan topik kelas mini
 ```
 
 | Kontainer | Image | Batas memori | Batas CPU | Port |
@@ -71,7 +71,7 @@ Struktur kode mengikuti rancangan DDD di makalah Tugas 1.
 | Katalog | Core (Kurasi Kelas Mini), Supporting (Sumbangan Video) | `src/contexts/katalog` | Video sumbangan baru tampil setelah disetujui kurator; kurator tidak boleh meninjau sumbangannya sendiri |
 | Catatan Detik | Core | `src/contexts/catatan` | Detik catatan harus di dalam durasi video; teks 3–200 karakter; hanya kurator yang memoderasi |
 | Nobar | Core (Ruang Nobar, Kuis Live) | `src/contexts/nobar` | Hanya pemegang remote yang boleh mengendalikan video; remote hanya bisa dioper ke anggota; hanya host yang menutup ruang dan mengatur kuis; satu kuis tampil pada satu waktu; tiap anggota menjawab sekali; kunci baru dikirim setelah kuis selesai |
-| Eksternal (ACL) | Supporting | `integration-service/src/adapters` (di luar STB) | Data kelompok lain diterjemahkan ke model NobarIlmu; kalau mereka mati, aplikasi tetap jalan |
+| Eksternal (ACL) | Supporting | `integration-service/src/adapters` (di luar STB) | Data kelompok lain (LensAjar, PahamIn) diterjemahkan ke model NobarIlmu; kalau mereka mati, aplikasi tetap jalan |
 | Belajar | Supporting (Progres, Rekomendasi Minat) | `src/contexts/belajar`, `katalog` | Video selesai bila ditonton ≥ 90% durasi |
 | Identitas & Akses | Generic | `src/contexts/identitas`, `src/shared/auth.js` | Sandi disimpan sebagai hash bcrypt; peran `user` / `kurator`; 1 API key per kelompok |
 
@@ -339,7 +339,7 @@ sh backup.sh                  # salinan database ke backups/ (simpan 7 terakhir)
 
 ```bash
 cd backend/core-service && npm install && npm test        # HTTP + WebSocket + Kuis Live, database sementara
-cd integration-service && npm install && npm test         # mock, jalur live, hulu mati, cache, Kuis dari AI
+cd integration-service && npm install && npm test         # LensAjar & PahamIn: live, mock, hulu mati, cache
 ```
 
 ---
@@ -348,7 +348,10 @@ cd integration-service && npm install && npm test         # mock, jalur live, hu
 
 Lihat **`integration-service/README.txt`** untuk arsitektur, endpoint, cara menjalankan, dan status integrasi.
 
-API kelompok Andin (AI) dan kelompok Dita (scan benda) **belum tersedia** per 6 Des 2026. Sesuai guide, layanan integrasi memakai mock yang mengikuti **draf kontrak** kami di `integration-service/contracts/`. Draf ini belum disepakati: kirim ke kedua kelompok, lalu lengkapi tabel kesepakatan (endpoint, format, batas pemanggilan, kontak) di `README.txt` setelah disetujui.
+| Kelompok | Layanan | Status (8 Des 2026) |
+| --- | --- | --- |
+| Dita | **LensAjar** `https://imut.stei.site/api` | **Terintegrasi**: Scan benda (`POST /scan`, `/scan/image`), soal Kuis Live & "Coba di sekitarmu" (`GET /content/:topik`). Kontrak: `integration-service/contracts/lensajar.md` |
+| Nadine | **PahamIn / Uji Paham Belajar** `https://sakitkepala.stei.site/api` | **Terintegrasi**: bahan diskusi Ruang Nobar (`/public/v1/questions`), tanya-jawab Detail Kelas (`/qa`), pencocokan topik (`/topics`). Kontrak: `integration-service/contracts/pahamin.md` |
 
 **Untuk kelompok lain yang memakai API NobarIlmu:** minta API key ke kontak kami, lalu panggil misalnya `GET /classes?tag=lingkaran` dengan header `X-API-Key`.
 
@@ -368,12 +371,13 @@ eas build -p android --profile preview   # Aplikasi_Release.apk (URL https di ea
 | Layar | Fitur | API |
 | --- | --- | --- |
 | Masuk / Daftar / Pilih Minat | Login JWT, form tervalidasi | `/auth/*`, `/interests`, `/users/me/interests` |
-| Beranda | Rekomendasi, cari kelas, ruang nobar aktif, **Lagi sering di-scan** (kelompok Dita) | `/classes/recommended`, `/classes?q=`, `/rooms`, integrasi `/home/trending` |
-| Detail Kelas | Isi kelas + progres, **Tentang topik** (Wikipedia), **Cari di sekitarmu** (kelompok Dita) | `/classes/{id}`, integrasi `/classes/{id}/context` |
+| Beranda | Rekomendasi, cari kelas, ruang nobar aktif, tombol **Scan benda** | `/classes/recommended`, `/classes?q=`, `/rooms` |
+| Scan benda | Foto / ketik nama benda → topik **LensAjar** (kelompok Dita) → kelas mini yang cocok | integrasi `/scan`, `/lensajar/topics/{id}` |
+| Detail Kelas | Isi kelas + progres, **Tentang topik** (Wikipedia), **Coba di sekitarmu** (LensAjar), **Uji pahammu** (PahamIn) | `/classes/{id}`, integrasi `/classes/{id}/context` |
 | Tonton | Pemutar YouTube, lanjut dari posisi terakhir, Catatan Detik muncul tepat di detiknya, tulis/suka/hapus catatan, progres tersimpan | `/videos/{id}/notes`, `/notes/*`, `/progress/{id}` |
 | Nobar (tab) | Gabung dengan kode, buat ruang dari kelas, ruang publik | `/rooms`, `/rooms/{kode}/join` |
-| Ruang Nobar | Video sinkron (WebSocket), remote & oper remote, chat, reaksi, Kuis Live | `wss://…/ws/rooms/{kode}`, `/rooms/{kode}/*` |
-| Kuis Live (host) | Soal manual, atau **soal dari AI kelompok Andin** yang wajib dijelaskan host dulu | `/rooms/{kode}/quizzes*`, integrasi `/quiz/*` |
+| Ruang Nobar | Video sinkron (WebSocket), remote & oper remote, chat, reaksi, Kuis Live, tab **Diskusi** (PahamIn) | `wss://…/ws/rooms/{kode}`, `/rooms/{kode}/*`, integrasi `/classes/{id}/discussion` |
+| Kuis Live (host) | Soal manual, atau **soal dari LensAjar** (kelompok Dita) yang diperiksa & disunting host | `/rooms/{kode}/quizzes*`, integrasi `/scan`, `/lensajar/topics/{id}` |
 | Sumbang (tab) | Usulkan video YouTube, status usulan | `/videos`, `/videos/submissions/mine` |
 | Antrean tinjauan (kurator) | Setujui / tolak sumbangan | `/videos/pending`, `/videos/{id}/review` |
 | Profil | Statistik, lanjut nonton, ubah minat, keluar | `/users/me/stats`, `/users/me/history` |

@@ -74,10 +74,30 @@ test('429 tanpa body -> pesan bahasa Indonesia', async () => {
   expect(err.message).toMatch(/Terlalu banyak permintaan/);
 });
 
-test('Integration memakai alamat layanan integrasi', async () => {
-  fetch.mockReturnValue(json(200, { data: { items: [] } }));
-  await Integration.homeTrending();
-  expect(fetch.mock.calls[0][0]).toBe('https://contoh-int.test/api/home/trending');
+test('Integration: scan benda (LensAjar) memakai alamat layanan integrasi', async () => {
+  fetch.mockReturnValue(json(200, { data: { topics: [], classes: [] } }));
+  await Integration.scan({ object: 'roda' });
+  const [url, opts] = fetch.mock.calls[0];
+  expect(url).toBe('https://contoh-int.test/api/scan');
+  expect(JSON.parse(opts.body)).toEqual({ object: 'roda' });
+});
+
+test('Integration: bahan diskusi PahamIn per kelas', async () => {
+  fetch.mockReturnValue(json(200, { data: { questions: [] } }));
+  await Integration.discussion(1);
+  expect(fetch.mock.calls[0][0]).toBe('https://contoh-int.test/api/classes/1/discussion');
+});
+
+test('Integration: LensAjar lambat -> batas waktu panjang, bukan 10 detik', async () => {
+  jest.useFakeTimers();
+  let aborted = false;
+  fetch.mockImplementation((_url, { signal }) => new Promise((_res, rej) => signal.addEventListener('abort', () => { aborted = true; rej(Object.assign(new Error('x'), { name: 'AbortError' })); })));
+  const p = Integration.lensajarTopic('lingkaran').catch((e) => e);
+  jest.advanceTimersByTime(15000);
+  expect(aborted).toBe(false);
+  jest.advanceTimersByTime(31000);
+  expect((await p).code).toBe('TIMEOUT');
+  jest.useRealTimers();
 });
 
 test('Integration belum diatur -> NOT_CONFIGURED tanpa memanggil jaringan', async () => {

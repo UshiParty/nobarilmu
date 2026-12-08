@@ -2,6 +2,7 @@
 // - Video diputar langsung dari YouTube di tiap HP; server hanya meneruskan perintah kecil lewat WebSocket.
 // - Hanya pemegang remote yang mengendalikan (putar/jeda/geser/ganti video); remote bisa dioper.
 // - Kuis Live: host menampilkan soal serentak; peserta menjawab sekali; hasil + kunci diumumkan.
+// - Diskusi: pertanyaan pemantik dari PahamIn (kelompok Nadine) yang bisa dikirim ke chat.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,10 +10,11 @@ import { Feather } from '@expo/vector-icons';
 import AppText from '../components/AppText';
 import Button from '../components/Button';
 import ScreenHeader from '../components/ScreenHeader';
+import SourceBadge from '../components/SourceBadge';
 import StateView from '../components/StateView';
 import VideoPlayer from '../components/VideoPlayer';
 import { useAuth } from '../context/AuthContext';
-import { Api, getAuthToken } from '../services/ApiService';
+import { Api, Integration, getAuthToken } from '../services/ApiService';
 import RoomSocket from '../services/RoomSocket';
 import { colors, fonts, radius } from '../theme';
 import { formatTime } from '../utils/format';
@@ -34,6 +36,9 @@ export default function RoomScreen({ navigation, route }) {
   const [play, setPlay] = useState(false);
   const [position, setPosition] = useState(0);
   const [videos, setVideos] = useState([]);
+  const [classTitle, setClassTitle] = useState('');
+  // Pertanyaan pemantik diskusi dari PahamIn (kelompok Nadine), lewat layanan integrasi.
+  const [discussion, setDiscussion] = useState({ status: 'loading', data: null, error: null });
   const [tab, setTab] = useState('chat');
   const [chat, setChat] = useState([]);
   const [message, setMessage] = useState('');
@@ -140,8 +145,21 @@ export default function RoomScreen({ navigation, route }) {
         socketRef.current = new RoomSocket(data.code, getAuthToken(), { onMessage, onStatus: setConn });
         if (data.classId) {
           Api.classDetail(data.classId)
-            .then(({ data: c }) => !cancelled && setVideos(c.videos))
+            .then(({ data: c }) => {
+              if (cancelled) return;
+              setVideos(c.videos);
+              setClassTitle(c.title);
+            })
             .catch(() => {});
+          if (Integration.isConfigured()) {
+            Integration.discussion(data.classId)
+              .then(({ data: d }) => !cancelled && setDiscussion({ status: 'ready', data: d, error: null }))
+              .catch((err) => !cancelled && setDiscussion({ status: 'error', data: null, error: err.message }));
+          } else {
+            setDiscussion({ status: 'error', data: null, error: 'Layanan integrasi belum diatur (EXPO_PUBLIC_INTEGRATION_URL).' });
+          }
+        } else {
+          setDiscussion({ status: 'ready', data: { status: 'empty', questions: [] }, error: null });
         }
       } catch (err) {
         if (!cancelled) setLoad({ status: 'error', error: err.status === 404 ? 'Ruang tidak ditemukan atau sudah ditutup.' : err.message });
@@ -258,7 +276,7 @@ export default function RoomScreen({ navigation, route }) {
               <IconBtn
                 icon="help-circle"
                 label="Kuis Live"
-                onPress={() => navigation.navigate('QuizBuilder', { code: room.code, videoId: room.video.id, durationSec: room.video.durationSec, positionSec: Math.floor(position) })}
+                onPress={() => navigation.navigate('QuizBuilder', { code: room.code, videoId: room.video.id, durationSec: room.video.durationSec, positionSec: Math.floor(position), classTitle })}
               />
             ) : null}
             {isHost ? <IconBtn icon="power" label="Tutup ruang" onPress={closeRoom} color={colors.error} /> : null}
@@ -332,6 +350,7 @@ export default function RoomScreen({ navigation, route }) {
       <View style={styles.tabs}>
         {[
           ['chat', 'Chat'],
+          ['diskusi', 'Diskusi'],
           ['members', `Anggota (${room.members.length})`],
         ].map(([key, label]) => (
           <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} onPress={() => setTab(key)} style={[styles.tab, tab === key && styles.tabActive]}>
@@ -378,6 +397,14 @@ export default function RoomScreen({ navigation, route }) {
               </Pressable>
             </View>
           </>
+        ) : tab === 'diskusi' ? (
+          <DiscussionTab
+            state={discussion}
+            onSend={(q) => {
+              send({ type: 'chat', text: `💬 ${q}`.slice(0, 200) });
+              setTab('chat');
+            }}
+          />
         ) : (
           <ScrollView contentContainerStyle={{ padding: 16, gap: 4 }}>
             {room.members.map((m) => (
@@ -407,6 +434,35 @@ export default function RoomScreen({ navigation, route }) {
   );
 }
 
+/** Bahan diskusi dari PahamIn: pertanyaan pemantik yang bisa dikirim ke chat ruang. */
+function DiscussionTab({ state, onSend }) {
+  if (state.status === 'loading') return <StateView kind="loading" message="Mengambil bahan diskusi…" compact />;
+  if (state.status === 'error') return <StateView kind="error" message={state.error} compact />;
+  const d = state.data;
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
+      {d.source ? <SourceBadge source={d.source} mode={d.mode} status={d.status} /> : null}
+      {d.status === 'unavailable' ? <AppText style={{ color: colors.muted }}>{d.message}</AppText> : null}
+      {d.status === 'empty' ? <AppText style={{ color: colors.muted }}>Belum ada bahan diskusi untuk topik kelas ini.</AppText> : null}
+      {d.questions.length ? (
+        <AppText style={{ color: colors.muted, fontSize: 13 }}>
+          Pertanyaan pemantik{d.topic ? ` tentang "${d.topic}"` : ''}. Ketuk "Kirim" untuk melemparnya ke chat ruang.
+        </AppText>
+      ) : null}
+      {d.questions.map((q) => (
+        <View key={q} style={styles.question}>
+          <AppText style={{ flex: 1, fontSize: 14, lineHeight: 20 }}>{q}</AppText>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Kirim ke chat: ${q}`} onPress={() => onSend(q)} hitSlop={6}>
+            <AppText weight="bold" style={{ color: colors.primary, fontSize: 13 }}>
+              Kirim
+            </AppText>
+          </Pressable>
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
 function QuizModal({ quiz, isHost, online, onAnswer, onEnd, onClose }) {
   if (!quiz) return null;
   const q = quiz.result || quiz.quiz;
@@ -416,7 +472,7 @@ function QuizModal({ quiz, isHost, online, onAnswer, onEnd, onClose }) {
       <View style={styles.modalBg}>
         <View style={styles.modal}>
           <AppText weight="bold" style={{ color: colors.primaryDark, fontSize: 12, letterSpacing: 0.5 }}>
-            KUIS LIVE{q.source === 'ai' ? ' · soal dari AI kelompok Andin, diperiksa host' : ''}
+            KUIS LIVE{q.source === 'ai' ? ' · soal dari LensAjar (kelompok Dita), diperiksa host' : ''}
           </AppText>
           <AppText weight="extrabold" style={{ fontSize: 18 }}>
             {q.question}
@@ -516,6 +572,7 @@ const styles = StyleSheet.create({
   chatBar: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderTopWidth: 1, borderTopColor: colors.line },
   chatInput: { flex: 1, height: 44, borderRadius: radius.pill, backgroundColor: colors.surface, paddingHorizontal: 16, fontFamily: fonts.regular, fontSize: 15, color: colors.ink },
   sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  question: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radius.md, backgroundColor: colors.surface },
   member: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },

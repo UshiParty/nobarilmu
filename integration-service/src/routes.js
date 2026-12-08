@@ -2,17 +2,16 @@
 // Setiap bagian yang berasal dari layanan lain memberi tahu asal datanya:
 //   source: siapa penyedianya, mode: 'live' | 'mock', status: 'ok' | 'cache' | 'unavailable'
 // sehingga aplikasi tetap tampil walaupun kelompok lain mati (status 'unavailable' + pesan).
-const crypto = require('node:crypto');
 const express = require('express');
 const core = require('./adapters/core');
-const ai = require('./adapters/ai-andin');
-const scan = require('./adapters/scan-dita');
+const lensajar = require('./adapters/lensajar');
+const pahamin = require('./adapters/pahamin');
 const wikipedia = require('./adapters/wikipedia');
+const { matchClasses, bestTopicForClass, pahaminTopicForClass } = require('./lib/match');
 const { HttpError, UpstreamError } = require('./lib/http');
 
 const router = express.Router();
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-
 const bad = (message, field) => new HttpError(400, 'VALIDATION_ERROR', message, field ? { field } : undefined);
 
 /** Wajib login NobarIlmu; token diperiksa oleh core (layanan ini tidak menyimpan rahasia JWT). */
@@ -28,6 +27,21 @@ const requireUser = ah(async (req, _res, next) => {
 
 const unavailable = (source, mode, err) => ({ source, mode, status: 'unavailable', message: `${err.message}. Coba lagi nanti.` });
 
+/** Ubah kegagalan LensAjar menjadi pesan yang jelas untuk pengguna. */
+function lensajarError(err) {
+  if (!(err instanceof UpstreamError)) return err;
+  const map = {
+    400: [400, 'VALIDATION_ERROR', 'Nama benda atau foto belum diisi.'],
+    404: [404, 'NOT_FOUND', 'LensAjar tidak mengenali benda atau topik ini.'],
+    413: [413, 'IMAGE_TOO_LARGE', 'Foto terlalu besar, coba lagi.'],
+    422: [422, 'UNCLEAR_IMAGE', 'Benda di foto kurang jelas. Coba foto lebih dekat dan terang, atau ketik namanya.'],
+    503: [503, 'UPSTREAM_UNAVAILABLE', 'Pengenalan foto LensAjar sedang tidak aktif. Ketik nama bendanya saja.'],
+  };
+  const m = map[err.status];
+  if (m) return new HttpError(m[0], m[1], m[2]);
+  return new HttpError(503, 'UPSTREAM_UNAVAILABLE', `${err.message}. Coba lagi sebentar.`);
+}
+
 router.get(
   '/health',
   ah(async (_req, res) => {
@@ -36,13 +50,65 @@ router.get(
       status: 'ok',
       service: 'nobarilmu-integration',
       core: coreOk ? 'up' : 'down',
-      upstreams: { aiAndin: ai.mode(), scanDita: scan.mode(), wikipedia: 'live' },
+      upstreams: { lensajar: lensajar.mode(), pahamin: pahamin.mode(), wikipedia: 'live' },
       time: new Date().toISOString(),
     });
   })
 );
 
-// ---------- Detail Kelas: Ringkasan Topik (Wikipedia) + "Cari di sekitarmu" (kelompok Dita) ----------
+// ---------- Scan benda (LensAjar) -> topik belajar + kelas mini NobarIlmu yang cocok ----------
+
+const IMAGE_MIME = ['image/jpeg', 'image/png', 'image/webp'];
+
+router.post(
+  '/scan',
+  requireUser,
+  ah(async (req, res) => {
+    const b = req.body || {};
+    let scan;
+    try {
+      if (typeof b.image === 'string' && b.image) {
+        const mimeType = b.mimeType || 'image/jpeg';
+        if (!IMAGE_MIME.includes(mimeType)) throw bad('Foto harus JPEG, PNG, atau WebP', 'image');
+        if (b.image.startsWith('data:')) throw bad('Kirim base64 tanpa awalan data:', 'image');
+        if (b.image.length > 4 * 1024 * 1024) throw new HttpError(413, 'IMAGE_TOO_LARGE', 'Foto terlalu besar (maks ~3 MB)');
+        scan = await lensajar.scanByImage(b.image, mimeType);
+      } else {
+        const object = typeof b.object === 'string' ? b.object.trim() : '';
+        if (object.length < 2) throw bad('Nama benda minimal 2 huruf', 'object');
+        if (object.length > 60) throw bad('Nama benda maksimal 60 huruf', 'object');
+        scan = (await lensajar.scanByName(object)).value;
+      }
+    } catch (err) {
+      throw lensajarError(err);
+    }
+    const classes = matchClasses(scan, await core.allClasses(req.token));
+    res.json({ data: { source: lensajar.SERVICE, mode: lensajar.mode(), ...scan, classes } });
+  })
+);
+
+// Materi satu topik LensAjar: ringkasan, poin penting, aktivitas, kuis (format soal Kuis Live NobarIlmu).
+router.get(
+  '/lensajar/topics/:id',
+  requireUser,
+  ah(async (req, res) => {
+    const id = String(req.params.id);
+    if (!/^[a-z0-9-]{1,150}$/.test(id)) throw bad('ID topik tidak valid', 'id');
+    let result;
+    try {
+      result = await lensajar.content(id);
+    } catch (err) {
+      throw lensajarError(err);
+    }
+    res.json({ data: { source: lensajar.SERVICE, mode: lensajar.mode(), status: result.status, ...result.value } });
+  })
+);
+
+// ---------- Detail Kelas: Ringkasan Topik (Wikipedia) + "Coba di sekitarmu" (LensAjar) ----------
+
+/** Kata yang di-scan untuk sebuah kelas: judul kelas memberi topik LensAjar yang paling nyambung
+ *  (dicoba 8 Des: "Sains di Dapur" -> "Reaksi Kimia Pengembang Roti", sedangkan tag "eksperimen" -> "Metode Ilmiah"). */
+const scanSeed = (cls) => cls.title;
 
 router.get(
   '/classes/:idOrSlug/context',
@@ -57,157 +123,61 @@ router.get(
           .catch((err) => unavailable('Wikipedia', 'live', err))
       : Promise.resolve(null);
 
-    // Konsep = tag kelas; pakai tag pertama yang dikenal layanan scan.
     const nearbyP = (async () => {
-      let lastStatus = 'ok';
-      for (const tag of cls.tags) {
-        const { objects, status } = await scan.objectsForConcept(tag);
-        if (status === 'cache') lastStatus = 'cache';
-        if (objects.length) return { source: scan.SERVICE, mode: scan.mode(), status, concept: tag, objects };
-      }
-      return { source: scan.SERVICE, mode: scan.mode(), status: lastStatus, concept: null, objects: [] };
-    })().catch((err) => ({ ...unavailable(scan.SERVICE, scan.mode(), err), concept: null, objects: [] }));
+      const seed = scanSeed(cls);
+      const scan = await lensajar.scanByName(seed);
+      const topic = bestTopicForClass(scan.value, cls);
+      if (!topic) return { source: lensajar.SERVICE, mode: lensajar.mode(), status: scan.status, seed, topic: null };
+      const c = await lensajar.content(topic.id);
+      return {
+        source: lensajar.SERVICE,
+        mode: lensajar.mode(),
+        status: scan.status === 'cache' || c.status === 'cache' ? 'cache' : 'ok',
+        seed,
+        topic: { id: topic.id, title: c.value.title || topic.title, subject: topic.subject, level: topic.level, aiGenerated: topic.aiGenerated },
+        activity: c.value.activity,
+        keyPoints: c.value.keyPoints.slice(0, 3),
+        quizCount: c.value.quiz.length,
+      };
+    })().catch((err) => ({ ...unavailable(lensajar.SERVICE, lensajar.mode(), err), topic: null }));
 
-    const [topic, nearby] = await Promise.all([topicP, nearbyP]);
-    res.json({ data: { classId: cls.id, topic, nearby } });
+    // Tanya-jawab konsep dari PahamIn (kelompok Nadine).
+    const faqP = (async () => {
+      const t = await pahaminTopicFor(cls);
+      if (!t.topic) return { source: pahamin.SERVICE, mode: pahamin.mode(), status: t.status === 'cache' ? 'cache' : 'empty', topic: null, items: [] };
+      const r = await pahamin.qa(t.topic, 6);
+      const status = r.value.length === 0 ? 'empty' : t.status === 'cache' || r.status === 'cache' ? 'cache' : 'ok';
+      return { source: pahamin.SERVICE, mode: pahamin.mode(), status, topic: t.topic, items: r.value };
+    })().catch((err) => ({ ...unavailable(pahamin.SERVICE, pahamin.mode(), err), topic: null, items: [] }));
+
+    const [topic, nearby, faq] = await Promise.all([topicP, nearbyP, faqP]);
+    res.json({ data: { classId: cls.id, topic, nearby, faq } });
   })
 );
 
-// ---------- Beranda: benda yang sedang sering di-scan -> kelas mini yang cocok ----------
+// ---------- Ruang Nobar: "Bahan diskusi" dari PahamIn (kelompok Nadine) ----------
+
+/** Topik PahamIn untuk sebuah kelas, dari daftar /topics (cache 1 jam). */
+async function pahaminTopicFor(cls) {
+  const { value, status } = await pahamin.topics();
+  return { topic: pahaminTopicForClass(cls, value), status };
+}
 
 router.get(
-  '/home/trending',
+  '/classes/:idOrSlug/discussion',
   requireUser,
   ah(async (req, res) => {
-    let trend;
+    const cls = await core.classDetail(req.token, req.params.idOrSlug);
+    const base = { source: pahamin.SERVICE, mode: pahamin.mode() };
     try {
-      trend = await scan.trending(5);
+      const t = await pahaminTopicFor(cls);
+      if (!t.topic) return res.json({ data: { ...base, status: 'empty', topic: null, questions: [] } });
+      const q = await pahamin.questions(t.topic, 10);
+      const status = q.value.length === 0 ? 'empty' : t.status === 'cache' || q.status === 'cache' ? 'cache' : 'ok';
+      res.json({ data: { ...base, status, topic: t.topic, questions: q.value } });
     } catch (err) {
-      return res.json({ data: { ...unavailable(scan.SERVICE, scan.mode(), err), items: [] } });
+      res.json({ data: { ...unavailable(pahamin.SERVICE, pahamin.mode(), err), topic: null, questions: [] } });
     }
-    const byConcept = {};
-    for (const concept of new Set(trend.items.map((t) => t.concept))) {
-      byConcept[concept] = await core.classesByTag(req.token, concept).catch(() => []);
-    }
-    const items = trend.items.map((t) => {
-      const c = byConcept[t.concept][0];
-      return { ...t, class: c ? { id: c.id, slug: c.slug, title: c.title, thumbnailUrl: c.thumbnailUrl } : null };
-    });
-    res.json({ data: { source: scan.SERVICE, mode: scan.mode(), status: trend.status, items } });
-  })
-);
-
-// ---------- Kuis Live: soal dari AI kelompok Andin, host wajib menjelaskan dulu ----------
-
-/** Sesi pembuatan soal disimpan sementara (1 jam). id -> { remoteId, roomCode, userId, items, expires } */
-const generations = new Map();
-const GENERATION_TTL_MS = 60 * 60 * 1000;
-
-function pruneGenerations() {
-  const now = Date.now();
-  for (const [id, g] of generations) if (g.expires < now) generations.delete(id);
-}
-
-async function requireHostOf(req, roomCode) {
-  const room = await core.room(req.token, roomCode);
-  if (room.host.id !== req.user.id) throw new HttpError(403, 'FORBIDDEN', 'Hanya host yang boleh membuat soal kuis');
-  return room;
-}
-
-router.post(
-  '/quiz/generate',
-  requireUser,
-  ah(async (req, res) => {
-    const b = req.body || {};
-    const roomCode = String(b.roomCode || '').trim().toUpperCase();
-    if (!/^[A-Z0-9]{6}$/.test(roomCode)) throw bad('Kode ruang harus 6 huruf/angka', 'roomCode');
-    const summary = typeof b.summary === 'string' ? b.summary.trim() : '';
-    if (summary.length < 50) throw bad('Ringkasan bagian video minimal 50 karakter', 'summary');
-    if (summary.length > 2000) throw bad('Ringkasan maksimal 2000 karakter', 'summary');
-    const count = b.count === undefined ? 3 : Number(b.count);
-    if (!Number.isInteger(count) || count < 1 || count > 5) throw bad('Jumlah soal 1–5', 'count');
-
-    const room = await requireHostOf(req, roomCode);
-    let gen;
-    try {
-      gen = await ai.generateQuestions(summary, count);
-    } catch (err) {
-      if (err instanceof UpstreamError) {
-        throw new HttpError(503, 'UPSTREAM_UNAVAILABLE', `${err.message}. Tulis soal manual dulu, atau coba lagi nanti.`);
-      }
-      throw err;
-    }
-    if (gen.items.length === 0) {
-      throw new HttpError(422, 'NO_QUESTIONS', 'AI tidak menghasilkan soal yang valid. Coba ringkasan yang lebih panjang dan jelas.');
-    }
-
-    pruneGenerations();
-    const id = crypto.randomBytes(8).toString('hex');
-    generations.set(id, {
-      remoteId: gen.remoteId,
-      roomCode: room.code,
-      userId: req.user.id,
-      items: gen.items,
-      expires: Date.now() + GENERATION_TTL_MS,
-    });
-    res.status(201).json({
-      data: {
-        generationId: id,
-        source: 'Layanan AI kelompok Andin',
-        mode: gen.mode,
-        requiresExplanation: true,
-        items: gen.items,
-      },
-    });
-  })
-);
-
-/**
- * Host mengirim soal (boleh sudah disunting / sebagian) + penjelasannya.
- * Penjelasan dinilai oleh layanan AI kelompok Andin; bila diterima, soal disimpan ke ruang di core.
- */
-router.post(
-  '/quiz/generations/:id/publish',
-  requireUser,
-  ah(async (req, res) => {
-    pruneGenerations();
-    const gen = generations.get(req.params.id);
-    if (!gen || gen.userId !== req.user.id) throw new HttpError(404, 'NOT_FOUND', 'Sesi soal AI tidak ditemukan atau sudah kedaluwarsa');
-
-    const b = req.body || {};
-    const explanation = typeof b.explanation === 'string' ? b.explanation.trim() : '';
-    if (explanation.length < 30) throw bad('Jelaskan dulu soalnya minimal 30 karakter', 'explanation');
-    if (explanation.length > 1000) throw bad('Penjelasan maksimal 1000 karakter', 'explanation');
-    if (!Array.isArray(b.items) || b.items.length < 1 || b.items.length > 5) throw bad('Pilih 1–5 soal untuk dipakai', 'items');
-
-    await requireHostOf(req, gen.roomCode);
-    let verdict;
-    try {
-      verdict = await ai.submitExplanation(gen.remoteId, explanation);
-    } catch (err) {
-      if (err instanceof UpstreamError) throw new HttpError(503, 'UPSTREAM_UNAVAILABLE', `${err.message}. Coba lagi nanti.`);
-      throw err;
-    }
-    if (!verdict.accepted) {
-      throw new HttpError(422, 'EXPLANATION_REJECTED', verdict.feedback || 'Penjelasan belum diterima', { field: 'explanation' });
-    }
-
-    // Validasi akhir (detik, jumlah pilihan, dsb.) dijaga oleh core.
-    const created = [];
-    for (const it of b.items) {
-      created.push(
-        await core.createQuiz(req.token, gen.roomCode, {
-          question: it.question,
-          options: it.options,
-          correctIndex: it.correctIndex,
-          atSecond: it.atSecond,
-          explanation: it.explanation || undefined,
-          source: 'ai',
-        })
-      );
-    }
-    generations.delete(req.params.id);
-    res.status(201).json({ data: { feedback: verdict.feedback, quizzes: created } });
   })
 );
 

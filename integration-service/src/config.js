@@ -1,19 +1,22 @@
 // Konfigurasi dari environment (.env, tidak di-commit).
-// Kosongkan *_BASE_URL untuk memakai mock (API kelompok lain belum siap; diizinkan oleh guide tubes).
+// LENSAJAR_BASE_URL kosong = pakai mock (untuk pengujian / saat API mereka mati total).
 const trim = (u) => (u || '').trim().replace(/\/+$/, '');
 
 const config = {
   port: Number(process.env.PORT || 4000),
   coreApiUrl: trim(process.env.CORE_API_URL) || 'https://kelompokFarizRiko.stei.site/api',
 
-  // Kelompok Andin: AI pembuat soal (Pembangkitan Soal -> Kuis Live)
-  aiBaseUrl: trim(process.env.AI_BASE_URL),
-  aiApiKey: process.env.AI_API_KEY || '',
-  aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS || 20000),
+  // Kelompok Dita: LensAjar (scan benda -> topik belajar, materi & kuis per topik)
+  lensajarBaseUrl: trim(process.env.LENSAJAR_BASE_URL),
+  lensajarApiKey: process.env.LENSAJAR_API_KEY || '',
+  // Topik buatan AI mereka bisa 3–8 detik, scan foto lebih lama.
+  lensajarTimeoutMs: Number(process.env.LENSAJAR_TIMEOUT_MS || 25000),
 
-  // Kelompok Dita: scan benda -> konsep (Pemetaan Benda-Konsep)
-  scanBaseUrl: trim(process.env.SCAN_BASE_URL),
-  scanApiKey: process.env.SCAN_API_KEY || '',
+  // Kelompok Nadine: PahamIn (Uji Paham Belajar) — Q&A konseptual per topik, hanya baca.
+  // Saran mereka: timeout 4–5 detik, cache 5–10 menit, batas 60 panggilan/menit per key.
+  pahaminBaseUrl: trim(process.env.PAHAMIN_BASE_URL),
+  pahaminApiKey: process.env.PAHAMIN_API_KEY || '',
+  pahaminTimeoutMs: Number(process.env.PAHAMIN_TIMEOUT_MS || 5000),
 
   wikipediaBaseUrl: trim(process.env.WIKIPEDIA_BASE_URL) || 'https://id.wikipedia.org/api/rest_v1',
   timeoutMs: Number(process.env.UPSTREAM_TIMEOUT_MS || 5000),

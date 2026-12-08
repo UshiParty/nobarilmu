@@ -7,6 +7,7 @@ const { fetchJson, HttpError, UpstreamError } = require('../lib/http');
 const { TtlCache } = require('../lib/cache');
 
 const meCache = new TtlCache(60 * 1000);
+const classesCache = new TtlCache(5 * 60 * 1000);
 
 async function call(method, path, token, body) {
   try {
@@ -43,8 +44,13 @@ async function me(token) {
 module.exports = {
   me,
   health: () => fetchJson('NobarIlmu core', `${config.coreApiUrl}/health`, { timeoutMs: 3000 }),
+  /** Semua kelas mini terbit (sama untuk semua pengguna, di-cache 5 menit). */
+  allClasses: async (token) => {
+    const hit = classesCache.get('all');
+    if (hit) return hit;
+    const { data } = await call('GET', '/classes', token);
+    classesCache.set('all', data);
+    return data;
+  },
   classDetail: (token, idOrSlug) => call('GET', `/classes/${encodeURIComponent(idOrSlug)}`, token).then((r) => r.data),
-  classesByTag: (token, tag) => call('GET', `/classes?tag=${encodeURIComponent(tag)}`, token).then((r) => r.data),
-  room: (token, code) => call('GET', `/rooms/${encodeURIComponent(code)}`, token).then((r) => r.data),
-  createQuiz: (token, code, quiz) => call('POST', `/rooms/${encodeURIComponent(code)}/quizzes`, token, quiz).then((r) => r.data),
 };

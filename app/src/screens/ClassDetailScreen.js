@@ -16,7 +16,8 @@ import { createRoomForClass } from '../utils/rooms';
 export default function ClassDetailScreen({ navigation, route }) {
   const { id } = route.params;
   const [state, setState] = useState({ status: 'loading', data: null, error: null });
-  // Ringkasan Wikipedia + "Cari di sekitarmu" (kelompok Dita), lewat layanan integrasi. Opsional.
+  // Ringkasan Wikipedia + "Coba di sekitarmu" (LensAjar, kelompok Dita) + "Uji pahammu" (PahamIn,
+  // kelompok Nadine), lewat layanan integrasi. Opsional.
   const [context, setContext] = useState(null);
   const [creating, setCreating] = useState(false);
 
@@ -129,7 +130,7 @@ function ContextCards({ context }) {
   if (context.error) {
     return <AppText style={{ fontSize: 13, color: colors.muted }}>Info tambahan belum bisa dimuat: {context.error}</AppText>;
   }
-  const { topic, nearby } = context;
+  const { topic, nearby, faq } = context;
   return (
     <>
       {topic ? (
@@ -157,27 +158,75 @@ function ContextCards({ context }) {
       {nearby ? (
         <View style={styles.box}>
           <AppText weight="extrabold" style={{ fontSize: 16 }}>
-            Cari di sekitarmu{nearby.concept ? ` (${nearby.concept})` : ''}
+            Coba di sekitarmu
           </AppText>
           <SourceBadge source={nearby.source} mode={nearby.mode} status={nearby.status} />
           {nearby.status === 'unavailable' ? <AppText style={{ fontSize: 13, color: colors.muted }}>{nearby.message}</AppText> : null}
-          {nearby.status !== 'unavailable' && nearby.objects.length === 0 ? (
-            <AppText style={{ fontSize: 13, color: colors.muted }}>Belum ada benda yang dipetakan ke topik kelas ini.</AppText>
+          {nearby.status !== 'unavailable' && !nearby.topic ? (
+            <AppText style={{ fontSize: 13, color: colors.muted }}>LensAjar belum punya aktivitas untuk topik kelas ini.</AppText>
           ) : null}
-          {nearby.objects.map((o) => (
-            <View key={o.name} style={{ flexDirection: 'row', gap: 10 }}>
-              <Feather name="search" size={16} color={colors.primary} style={{ marginTop: 3 }} />
-              <View style={{ flex: 1 }}>
-                <AppText weight="bold" style={{ fontSize: 14 }}>
-                  {o.name}
-                </AppText>
-                {o.hint ? <AppText style={{ fontSize: 13, color: colors.muted }}>{o.hint}</AppText> : null}
-              </View>
-            </View>
-          ))}
+          {nearby.topic ? (
+            <>
+              <AppText weight="bold" style={{ fontSize: 14 }}>
+                {nearby.topic.title}
+              </AppText>
+              <AppText style={{ fontSize: 12, color: colors.primaryDark }}>
+                {[nearby.topic.subject, nearby.topic.level].filter(Boolean).join(' · ')}
+                {nearby.topic.aiGenerated ? ' · dibuat AI LensAjar' : ''}
+              </AppText>
+              {nearby.activity ? (
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <Feather name="search" size={16} color={colors.primary} style={{ marginTop: 3 }} />
+                  <AppText style={{ flex: 1, fontSize: 14, lineHeight: 21 }}>{nearby.activity}</AppText>
+                </View>
+              ) : null}
+              {nearby.keyPoints.map((k) => (
+                <View key={k} style={{ flexDirection: 'row', gap: 8 }}>
+                  <AppText style={{ color: colors.primary }}>•</AppText>
+                  <AppText style={{ flex: 1, fontSize: 13, color: '#3A3F4B' }}>{k}</AppText>
+                </View>
+              ))}
+            </>
+          ) : null}
         </View>
       ) : null}
+      {faq && faq.status !== 'empty' ? <FaqCard faq={faq} /> : null}
     </>
+  );
+}
+
+/** Tanya-jawab konsep dari PahamIn: jawaban baru muncul setelah diketuk (pikirkan dulu, baru lihat). */
+function FaqCard({ faq }) {
+  const [open, setOpen] = useState({});
+  return (
+    <View style={styles.box}>
+      <AppText weight="extrabold" style={{ fontSize: 16 }}>
+        Uji pahammu{faq.topic ? `: ${faq.topic}` : ''}
+      </AppText>
+      <SourceBadge source={faq.source} mode={faq.mode} status={faq.status} />
+      {faq.status === 'unavailable' ? (
+        <AppText style={{ fontSize: 13, color: colors.muted }}>{faq.message}</AppText>
+      ) : (
+        <AppText style={{ fontSize: 13, color: colors.muted }}>Jawab dulu dalam hati, lalu ketuk untuk melihat jawabannya.</AppText>
+      )}
+      {faq.items.map((q, i) => (
+        <Pressable
+          key={q.question}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: !!open[i] }}
+          onPress={() => setOpen((o) => ({ ...o, [i]: !o[i] }))}
+          style={styles.faq}
+        >
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <AppText weight="bold" style={{ flex: 1, fontSize: 14 }}>
+              {q.question}
+            </AppText>
+            <Feather name={open[i] ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+          </View>
+          {open[i] ? <AppText style={{ fontSize: 14, lineHeight: 21, color: '#3A3F4B' }}>{q.answer}</AppText> : null}
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -227,6 +276,7 @@ const styles = StyleSheet.create({
   roundBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   body: { padding: 20, gap: 18 },
   box: { gap: 8, padding: 14, borderRadius: radius.md, backgroundColor: colors.surface },
+  faq: { gap: 6, padding: 12, borderRadius: radius.sm, backgroundColor: colors.white },
   videoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 4 },
   badge: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   track: { height: 4, borderRadius: 4, backgroundColor: colors.line, overflow: 'hidden' },

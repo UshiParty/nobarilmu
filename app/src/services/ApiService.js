@@ -1,11 +1,11 @@
 // Satu-satunya pintu ke jaringan:
 //   Api         -> microservice NobarIlmu sendiri (STB)
 //   Integration -> layanan integrasi NobarIlmu yang memanggil API kelompok lain
-//                  (AI kelompok Andin, scan benda kelompok Dita) dan Wikipedia
+//                  (LensAjar kelompok Dita, PahamIn kelompok Nadine) dan Wikipedia
 // - menambahkan header Authorization: Bearer <token> otomatis
 // - timeout, supaya aplikasi tidak menggantung kalau server mati
 // - semua kegagalan dijadikan ApiError dengan pesan yang siap ditampilkan (tidak crash)
-import { AI_TIMEOUT_MS, API_BASE_URL, INTEGRATION_BASE_URL, REQUEST_TIMEOUT_MS } from '../config';
+import { SLOW_TIMEOUT_MS, API_BASE_URL, INTEGRATION_BASE_URL, REQUEST_TIMEOUT_MS } from '../config';
 
 export class ApiError extends Error {
   constructor(status, code, message, details) {
@@ -139,13 +139,13 @@ const integration = (method, path, opts = {}) =>
 export const Integration = {
   isConfigured: () => !!INTEGRATION_BASE_URL,
   health: () => integration('GET', '/health', { auth: false }),
-  // Ringkasan Wikipedia + "Cari di sekitarmu" (kelompok Dita)
-  classContext: (idOrSlug) => integration('GET', `/classes/${enc(idOrSlug)}/context`),
-  // Benda yang sedang sering di-scan (kelompok Dita) -> kelas mini
-  homeTrending: () => integration('GET', '/home/trending'),
-  // Soal Kuis Live dari AI kelompok Andin
-  generateQuiz: ({ roomCode, summary, count }) =>
-    integration('POST', '/quiz/generate', { body: { roomCode, summary, count }, timeoutMs: AI_TIMEOUT_MS }),
-  publishQuiz: (generationId, { explanation, items }) =>
-    integration('POST', `/quiz/generations/${enc(generationId)}/publish`, { body: { explanation, items }, timeoutMs: AI_TIMEOUT_MS }),
+  // Ringkasan Wikipedia + "Coba di sekitarmu" (LensAjar) + tanya-jawab konsep (PahamIn)
+  classContext: (idOrSlug) => integration('GET', `/classes/${enc(idOrSlug)}/context`, { timeoutMs: SLOW_TIMEOUT_MS }),
+  // Scan benda (LensAjar): { object: 'roda' } atau { image: '<base64>', mimeType: 'image/jpeg' }
+  // -> topik belajar + kelas mini NobarIlmu yang cocok
+  scan: (input) => integration('POST', '/scan', { body: input, timeoutMs: SLOW_TIMEOUT_MS }),
+  // Pertanyaan pemantik diskusi untuk Ruang Nobar (PahamIn, kelompok Nadine)
+  discussion: (classId) => integration('GET', `/classes/${enc(classId)}/discussion`, { timeoutMs: SLOW_TIMEOUT_MS }),
+  // Materi satu topik LensAjar: ringkasan, poin penting, aktivitas, soal kuis
+  lensajarTopic: (id) => integration('GET', `/lensajar/topics/${enc(id)}`, { timeoutMs: SLOW_TIMEOUT_MS }),
 };

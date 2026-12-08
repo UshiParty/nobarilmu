@@ -6,8 +6,8 @@
 // - dalam satu ruang hanya satu kuis yang tampil pada satu waktu;
 // - setiap anggota hanya boleh menjawab sekali, selama kuis masih tampil;
 // - kunci jawaban baru dikirim ke peserta setelah kuis diakhiri.
-// Soal dari layanan AI kelompok lain masuk lewat layanan integrasi (source = 'ai'),
-// setelah host memeriksa dan menjelaskannya; di sini soal AI diperlakukan sama dengan soal manual.
+// Soal dari layanan kelompok lain (LensAjar, kelompok Dita; sebagian dibuat AI mereka) disimpan
+// dengan source = 'ai' setelah host memeriksanya; di sini diperlakukan sama dengan soal manual.
 const { db, transaction } = require('../../db');
 const { badRequest, forbidden, notFound, conflict } = require('../../shared/errors');
 const v = require('../../shared/validate');

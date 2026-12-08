@@ -12,14 +12,14 @@ if (fs.existsSync(envFile)) {
 
 const config = require('./config');
 const app = require('./app');
-const ai = require('./adapters/ai-andin');
-const scan = require('./adapters/scan-dita');
+const lensajar = require('./adapters/lensajar');
+const pahamin = require('./adapters/pahamin');
 
 const server = app.listen(config.port, () => {
   console.log(`[integrasi] jalan di port ${config.port}`);
   console.log(`[integrasi] core: ${config.coreApiUrl}`);
-  console.log(`[integrasi] AI kelompok Andin: ${ai.mode()}${ai.mode() === 'live' ? ` (${config.aiBaseUrl})` : ''}`);
-  console.log(`[integrasi] scan kelompok Dita: ${scan.mode()}${scan.mode() === 'live' ? ` (${config.scanBaseUrl})` : ''}`);
+  console.log(`[integrasi] LensAjar (kelompok Dita): ${lensajar.mode()}${lensajar.mode() === 'live' ? ` (${config.lensajarBaseUrl})` : ''}`);
+  console.log(`[integrasi] PahamIn (kelompok Nadine): ${pahamin.mode()}${pahamin.mode() === 'live' ? ` (${config.pahaminBaseUrl})` : ''}`);
 });
 
 for (const sig of ['SIGTERM', 'SIGINT']) {

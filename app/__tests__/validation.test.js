@@ -2,9 +2,9 @@ import {
   normalizeRoomCode,
   validateConfirm,
   validateEmail,
-  validateExplanation,
   validateName,
   validateNote,
+  validateObjectName,
   validatePassword,
   validateQuiz,
   validateReason,
@@ -58,6 +58,12 @@ test('Catatan Detik 3–200 karakter', () => {
   expect(validateNote('Bagus')).toBeNull();
 });
 
+test('nama benda untuk scan LensAjar 2–60 huruf', () => {
+  expect(validateObjectName(' ')).toMatch(/minimal 2/);
+  expect(validateObjectName('x'.repeat(61))).toMatch(/maksimal 60/);
+  expect(validateObjectName('roda')).toBeNull();
+});
+
 test('kode ruang dinormalkan ke 6 huruf besar', () => {
   expect(normalizeRoomCode(' k7q-x2m ')).toBe('K7QX2M');
   expect(validateRoomCode('K7Q')).toBe('Kode ruang terdiri dari 6 huruf/angka.');
@@ -77,8 +83,8 @@ describe('Kuis Live', () => {
     expect(validateQuiz({ ...ok, atSecond: 500 }, 481).atSecond).toMatch(/0 dan 481/);
     expect(validateQuiz({ ...ok, atSecond: null }, 481).atSecond).toBeDefined();
   });
-  test('penjelasan soal AI minimal 30 karakter', () => {
-    expect(validateExplanation('sudah benar')).toMatch(/minimal 30/);
-    expect(validateExplanation('Soal benar karena malam menahan warna pada kain.')).toBeNull();
+  test('soal dari LensAjar (format sudah dipetakan) lolos validasi', () => {
+    const fromLensAjar = { question: 'Rumus luas lingkaran…', options: ['pi x d', '2 pi r', 'pi x r^2', 'r x r'], correctIndex: 2, atSecond: 0 };
+    expect(validateQuiz(fromLensAjar, 481)).toEqual({});
   });
 });

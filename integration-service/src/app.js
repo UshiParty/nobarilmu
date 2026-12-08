@@ -5,7 +5,10 @@ const { HttpError, UpstreamError } = require('./lib/http');
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '20kb' }));
+// Foto scan (base64, ~768 px) butuh batas lebih besar; rute lain tetap kecil.
+const smallJson = express.json({ limit: '20kb' });
+const scanJson = express.json({ limit: '5mb' });
+app.use((req, res, next) => (req.path === '/api/scan' ? scanJson : smallJson)(req, res, next));
 
 app.use((req, res, next) => {
   res.set('Access-Control-Allow-Origin', '*');
@@ -39,6 +42,9 @@ app.use((err, _req, res, _next) => {
   }
   if (err instanceof UpstreamError) {
     return res.status(502).json({ error: { code: 'UPSTREAM_ERROR', message: `${err.message}. Coba lagi nanti.` } });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'Data yang dikirim terlalu besar' } });
   }
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: { code: 'INVALID_JSON', message: 'Body bukan JSON yang valid' } });

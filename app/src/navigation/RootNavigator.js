@@ -2,7 +2,7 @@
 //   belum login            -> Masuk / Daftar
 //   login, belum pilih minat -> Pilih Minat
 //   login                  -> Tab (Beranda, Nobar, Sumbang, Profil)
-//                             + Detail Kelas, Tonton, Ruang Nobar, Kuis Live, Tinjauan (kurator), Ubah Minat
+//                             + Detail Kelas, Tonton, Ruang Nobar, Kuis Live, Scan benda, Tinjauan (kurator), Ubah Minat
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
@@ -22,6 +22,7 @@ import QuizBuilderScreen from '../screens/QuizBuilderScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import ReviewScreen from '../screens/ReviewScreen';
 import RoomScreen from '../screens/RoomScreen';
+import ScanScreen from '../screens/ScanScreen';
 import SubmitScreen from '../screens/SubmitScreen';
 import { colors, fonts } from '../theme';
 
@@ -96,6 +97,7 @@ export default function RootNavigator() {
             <Stack.Screen name="Room" component={RoomScreen} options={{ gestureEnabled: false }} />
             <Stack.Screen name="QuizBuilder" component={QuizBuilderScreen} />
             <Stack.Screen name="Review" component={ReviewScreen} />
+            <Stack.Screen name="Scan" component={ScanScreen} />
             <Stack.Screen name="Interests" component={InterestsScreen} initialParams={{ onboarding: false }} />
           </>
         )}

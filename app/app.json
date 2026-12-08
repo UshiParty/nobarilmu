@@ -31,6 +31,13 @@
           "resizeMode": "contain",
           "backgroundColor": "#FFFFFF"
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "NobarIlmu memakai foto untuk mengenali benda di sekitarmu lewat LensAjar.",
+          "cameraPermission": "NobarIlmu memakai kamera untuk memfoto benda di sekitarmu lalu mencarikan kelas mini yang cocok."
+        }
       ]
     ]
   }

@@ -8,14 +8,14 @@ const clean = (u) => (u || '').trim().replace(/\/+$/, '');
 export const API_BASE_URL = clean(process.env.EXPO_PUBLIC_API_URL) || DEFAULT_API_URL;
 
 /**
- * Layanan integrasi (Tugas 3, di luar STB): AI kelompok Andin, scan kelompok Dita, Wikipedia.
+ * Layanan integrasi (Tugas 3, di luar STB): LensAjar (kelompok Dita) dan Wikipedia.
  * Kosong = fitur integrasi menampilkan pesan "belum diatur", fitur lain tetap jalan.
  */
 export const INTEGRATION_BASE_URL = clean(process.env.EXPO_PUBLIC_INTEGRATION_URL);
 
 export const REQUEST_TIMEOUT_MS = 10000;
-/** AI butuh waktu lebih lama untuk membuat soal. */
-export const AI_TIMEOUT_MS = 30000;
+/** LensAjar (kelompok Dita) membuat topik dengan AI: bisa 3–15 detik di panggilan pertama. */
+export const SLOW_TIMEOUT_MS = 45000;
 
 /** wss://host/ws/rooms/KODE dari alamat API yang sedang dipakai (http -> ws, https -> wss). */
 export function roomSocketUrl(code, token, base = API_BASE_URL) {

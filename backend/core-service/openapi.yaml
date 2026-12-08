@@ -147,7 +147,7 @@ components:
         atSecond: { type: integer, minimum: 0, description: 'Detik video saat kuis sebaiknya ditampilkan (harus <= durasi video)', example: 95 }
         videoId: { type: integer, description: Default video yang sedang diputar di ruang }
         explanation: { type: string, maxLength: 300, description: Penjelasan kunci, ditampilkan setelah kuis selesai }
-        source: { type: string, enum: [manual, ai], default: manual, description: '`ai` = soal dari layanan AI kelompok lain lewat layanan integrasi, sudah diperiksa host' }
+        source: { type: string, enum: [manual, ai], default: manual, description: '`ai` = soal dari layanan kelompok lain (LensAjar, kelompok Dita) lewat layanan integrasi, sudah diperiksa host' }
     Quiz:
       type: object
       properties:
@@ -499,7 +499,7 @@ paths:
     post:
       tags: [Nobar]
       summary: Siapkan soal Kuis Live (host)
-      description: Soal dari AI kelompok lain dikirim oleh layanan integrasi dengan `source=ai` setelah host memeriksa dan menjelaskannya.
+      description: Soal dari layanan kelompok lain (LensAjar) dikirim aplikasi dengan `source=ai` setelah host memeriksa dan menyuntingnya.
       security: [{ BearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/RoomCode' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QuizInput' } } } }

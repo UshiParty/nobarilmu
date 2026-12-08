@@ -6,7 +6,7 @@ Repo    : https://github.com/UshiParty/nobarilmu  (folder integration-service/)
 URL     : https://kelompokfarizriko-int.stei.site/api   (bila tunnel -int dipasang)
           http://<IP-laptop>:4000/api                    (pengembangan)
 
-Layanan gabungan = layanan inti NobarIlmu (di STB) + 2 kelompok lain + Wikipedia.
+Layanan gabungan = layanan inti NobarIlmu (di STB) + LensAjar (Dita) + PahamIn (Nadine) + Wikipedia.
 Sesuai guide, layanan ini TIDAK berjalan di STB (STB hanya untuk microservice).
 
 
@@ -17,92 +17,100 @@ Sesuai guide, layanan ini TIDAK berjalan di STB (STB hanya untuk microservice).
      |  Bearer JWT                         |  Bearer JWT
      v                                     v
   Core NobarIlmu (STB)  <-- token -->  Layanan integrasi (laptop / server lain)
-  kelompokFarizRiko.stei.site/api          |-- AI kelompok Andin   (soal Kuis Live)
-                                           |-- Scan kelompok Dita  (benda <-> konsep)
-                                           '-- Wikipedia (id)      (ringkasan topik)
+  kelompokFarizRiko.stei.site/api          |-- LensAjar (kelompok Dita)  imut.stei.site/api
+                                           |-- PahamIn / Uji Paham Belajar (kelompok Nadine)  sakitkepala.stei.site/api
+                                           '-- Wikipedia (id)
 
 - Layanan integrasi tidak menyimpan JWT_SECRET. Token pengguna diteruskan ke core
-  (GET /users/me) untuk memastikan pengguna login; aturan host/anggota tetap dijaga core.
+  (GET /users/me) untuk memastikan pengguna login.
 - Setiap API luar dibungkus Anti-Corruption Layer di src/adapters/. Bila bentuk API
   kelompok lain berubah, hanya file adapter yang diubah.
-- Tahan gangguan: timeout (5 dtk, AI 20 dtk), cache (scan 5-10 menit, Wikipedia 24 jam),
-  data lama dipakai saat hulu mati, dan setiap bagian melapor status:
+- Tahan gangguan: batas waktu (LensAjar 25 dtk, lainnya 5 dtk), satu kali coba ulang bila
+  LensAjar membalas 5xx, cache (LensAjar 6 jam, PahamIn 10 menit / topik 1 jam, Wikipedia 24 jam),
+  data lama dipakai saat
+  hulu mati, dan setiap bagian melapor status:
     source = penyedia data, mode = live | mock, status = ok | cache | unavailable
 
 
-2. STATUS INTEGRASI KELOMPOK LAIN  (per 6 Des 2026)
---------------------------------------------------
+2. KESEPAKATAN DENGAN KELOMPOK LAIN
+-----------------------------------
 
-API kedua kelompok BELUM tersedia. Sesuai guide ("API kelompok lain belum siap? Pakai
-mock dari kontraknya"), layanan ini memakai MOCK yang mengikuti DRAF kontrak kami:
+  Kelompok | Layanan            | Base URL                       | Endpoint dipakai                      | Auth        | Status
+  ---------+--------------------+--------------------------------+---------------------------------------+-------------+--------------------------
+  Dita     | LensAjar           | https://imut.stei.site/api     | POST /scan, POST /scan/image,         | x-api-key   | TERINTEGRASI (live, 8 Des)
+           |                    |                                | GET /content/:topicId                 | key khusus  | dua arah
+  Nadine   | PahamIn (Uji Paham | https://sakitkepala.stei.site  | GET /api/public/v1/topics, /qa,       | X-API-Key   | TERINTEGRASI (live, 8 Des)
+           | Belajar)           | /api                           | /questions                            | 60/menit    |
 
-  contracts/ai-andin.draft.yaml   - DRAF, belum disepakati dengan kelompok Andin
-  contracts/scan-dita.draft.yaml  - DRAF, belum disepakati dengan kelompok Dita
+  Key kedua kelompok dikirim pribadi dan disimpan di .env (tidak di-commit).
+  Kontrak yang kami pakai: contracts/lensajar.md, contracts/pahamin.md
+  Kontak: (lengkapi nama/kontak perwakilan tiap kelompok)
 
-Mode mock terlihat jelas di aplikasi (label "data contoh (mock)") dan di GET /api/health.
-Begitu API asli ada: isi AI_BASE_URL/AI_API_KEY dan SCAN_BASE_URL/SCAN_API_KEY di .env,
-lalu sesuaikan adapter bila bentuknya berbeda dari draf.
+Pemakaian LensAjar (kelompok Dita) di aplikasi NobarIlmu:
+  - Layar SCAN BENDA: foto / ketik nama benda -> LensAjar mengenali benda & memberi topik
+    belajar -> NobarIlmu menampilkan kelas mini yang cocok (dicocokkan lewat tag kelas).
+  - KUIS LIVE: host mengambil soal pilihan ganda dari materi topik LensAjar, memeriksa &
+    menyunting, lalu soal tampil serentak di ruang nobar (source = "ai").
+  - DETAIL KELAS "Coba di sekitarmu": aktivitas & poin penting dari topik LensAjar yang
+    paling cocok dengan judul kelas.
+Pemakaian PahamIn (kelompok Nadine) di aplikasi NobarIlmu:
+  - RUANG NOBAR tab "Diskusi": pertanyaan pemantik per topik kelas (/questions), bisa
+    dikirim ke chat ruang oleh siapa pun.
+  - DETAIL KELAS "Uji pahammu": tanya-jawab konsep (/qa); jawaban baru muncul setelah diketuk.
+  - Topik dicocokkan lewat /topics: tag kelas sama persis, tag muncul sebagai kata utuh di topik,
+    atau topik muncul di judul kelas. Topik tanpa data ditampilkan "belum ada", bukan error.
 
-  Kelompok            | Nama kelompok / base URL | Endpoint dipakai | Batas panggil | Kontak
-  --------------------+--------------------------+------------------+---------------+-------
-  Andin (AI)          | (belum ada)              | (lihat draf)     | (belum ada)   | (isi)
-  Dita (scan benda)   | (belum ada)              | (lihat draf)     | (belum ada)   | (isi)
-
-  Kesepakatan tertulis (endpoint, format, batas pemanggilan, kontak) wajib dicatat di
-  README kedua kelompok: lengkapi tabel di atas setelah kontrak disepakati.
-
-Kelompok Andin - platform AI yang membuat pengguna aktif: pengguna wajib MENJELASKAN dulu
-  sebelum boleh memakai hasil AI. Di NobarIlmu: host memberi ringkasan bagian video ->
-  AI membuat soal pilihan ganda -> host memeriksa/menyunting -> host menulis penjelasan ->
-  bila diterima AI kelompok Andin, soal disimpan ke Kuis Live (source = "ai").
-
-Kelompok Dita - scan benda (mis. roda) -> materi terkait (mis. lingkaran). Dua arah:
-  - NobarIlmu ambil: benda untuk sebuah konsep  -> kartu "Cari di sekitarmu" (Detail Kelas)
-                     benda yang sering di-scan  -> kartu "Lagi sering di-scan" (Beranda)
-  - Dita ambil dari core NobarIlmu: kelas mini sesuai konsep hasil scan
-        GET https://kelompokFarizRiko.stei.site/api/classes?tag=<konsep>   (X-API-Key)
+  Arah sebaliknya, LensAjar bisa mengambil kelas mini NobarIlmu:
+    GET https://kelompokFarizRiko.stei.site/api/classes?tag=<konsep>   (X-API-Key dari kami)
 
 
 3. ENDPOINT (prefix /api, semua kecuali /health butuh Authorization: Bearer <JWT NobarIlmu>)
 --------------------------------------------------------------------------------------------
 
-  GET  /health                          status layanan + mode tiap hulu
-  GET  /classes/{id|slug}/context       { topic: ringkasan Wikipedia, nearby: benda dari kelompok Dita }
-  GET  /home/trending                   benda yang sering di-scan + kelas mini yang cocok
-  POST /quiz/generate                   { roomCode, summary (50-2000), count 1-5 } -> soal dari AI (host saja)
-  POST /quiz/generations/{id}/publish   { explanation (>=30), items[] } -> AI menilai penjelasan,
-                                        bila diterima soal disimpan ke core /rooms/{kode}/quizzes
+  GET  /health                       status layanan + mode tiap hulu
+  POST /scan                         { "object": "roda" }  atau  { "image": "<base64>", "mimeType": "image/jpeg" }
+                                     -> benda, topik LensAjar, kelas mini NobarIlmu yang cocok
+  GET  /lensajar/topics/{id}         materi topik: ringkasan, poin penting, aktivitas, kuis
+                                     (kuis sudah dalam format Kuis Live: question, options, correctIndex)
+  GET  /classes/{id|slug}/context    { topic: ringkasan Wikipedia, nearby: "Coba di sekitarmu" LensAjar,
+                                       faq: tanya-jawab PahamIn }
+  GET  /classes/{id|slug}/discussion { topic, questions[] } pertanyaan pemantik PahamIn untuk Ruang Nobar
 
-  Error: format sama dengan core { "error": { "code", "message", "details" } }
-    401 belum login · 403 bukan host · 422 EXPLANATION_REJECTED / NO_QUESTIONS
-    503 UPSTREAM_UNAVAILABLE (AI kelompok Andin mati -> aplikasi menyarankan tulis soal manual)
+  Error: format sama dengan core { "error": { "code", "message" } }
+    400 input salah · 401 belum login · 404 benda/topik tidak dikenal · 413 foto terlalu besar
+    422 benda di foto kurang jelas · 503 LensAjar tidak bisa dihubungi / pengenalan foto mati
   Batas: 60 request / menit per IP.
 
 Contoh:
-  curl http://localhost:4000/api/classes/asal-usul-batik/context -H "Authorization: Bearer <token>"
+  curl -X POST http://localhost:4000/api/scan -H "Authorization: Bearer <token>" \
+       -H "Content-Type: application/json" -d '{"object":"canting"}'
 
 
 4. MENJALANKAN
 --------------
 
   cd integration-service
-  cp .env.example .env            # CORE_API_URL; kosongkan *_BASE_URL untuk mock
+  cp .env.example .env            # isi LENSAJAR_API_KEY dan PAHAMIN_API_KEY (dikirim pribadi)
   npm install
-  npm start                       # http://localhost:4000/api/health
+  npm start                       # log: "LensAjar (kelompok Dita): live (https://imut.stei.site/api)"
 
   Docker:      docker compose up -d --build
   + publik:    isi TUNNEL_TOKEN, lalu  docker compose --profile tunnel up -d --build
-               (hostname kelompokfarizriko-int.stei.site -> http://integration:4000)
 
-  Uji jalur "live" tanpa API asli (server mock mengikuti draf kontrak):
-    npm run mock-upstreams        # http://localhost:4100
-    AI_BASE_URL=http://localhost:4100/ai SCAN_BASE_URL=http://localhost:4100/scan npm start
+  Server mock (bentuk respons sama dengan API asli, untuk uji tanpa internet):
+    npm run mock-upstreams        # http://localhost:4100, key: mock-key
+    LENSAJAR_BASE_URL=http://localhost:4100/lensajar LENSAJAR_API_KEY=mock-key npm start
 
   Pengujian otomatis (butuh juga  npm install  di ../backend/core-service):
-    npm test                      # 7 skenario: mock, live, hulu mati, cache, alur Kuis AI
+    npm test                      # 14 skenario: LensAjar (scan, kuis, coba ulang, mati, cache) dan
+                                  # PahamIn (pencocokan topik, diskusi, tanya-jawab, mati, cache)
 
 
-5. BUKTI PEMANGGILAN
---------------------
-Log server mencetak mode tiap hulu saat start. Untuk README/video: tunjukkan GET /api/health,
-kartu "Cari di sekitarmu" dan "Lagi sering di-scan" (label mode), dan alur Kuis Live dari AI.
+5. BUKTI PEMANGGILAN (untuk README / video)
+--------------------------------------------
+- Log saat start menunjukkan mode "live" LensAjar.
+- Layar Scan: ketik "canting" -> topik dari LensAjar + kelas "Asal-usul Batik".
+- Kuis Live: "Soal dari LensAjar" -> soal tampil di semua HP dengan label "soal dari LensAjar".
+- Detail Kelas: kartu "Coba di sekitarmu" berlabel "LensAjar (kelompok Dita)" dan kartu
+  "Uji pahammu" berlabel "PahamIn (kelompok Nadine)".
+- Ruang Nobar: tab "Diskusi" (PahamIn) -> "Kirim" -> pertanyaan muncul di chat semua anggota.
