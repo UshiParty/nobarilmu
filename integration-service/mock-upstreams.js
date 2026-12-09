@@ -46,6 +46,22 @@ function createMockApp({ failNext = { count: 0 }, lastSearch = {} } = {}) {
     res.json(pahamin.handle(req.originalUrl.replace('/pahamin/public/v1', '')));
   });
 
+  // Sesi belajar (memanggil AI di server asli). failNext di sini meniru AI mereka mati (503).
+  app.all(/^\/pahamin\/public\/v1\/sessions(\/.*)?$/, (req, res) => {
+    if (req.get('x-api-key') !== MOCK_KEY) return res.status(401).json({ detail: 'X-API-Key tidak valid' });
+    if (failNext.count > 0) {
+      failNext.count--;
+      return res.status(503).json({ detail: { code: 'AI_UNAVAILABLE', message: 'AI sedang tidak tersedia' } });
+    }
+    try {
+      res.status(req.method === 'POST' && req.path === '/pahamin/public/v1/sessions' ? 201 : 200).json(
+        pahamin.session(req.method, req.originalUrl.replace('/pahamin/public/v1', ''), req.body)
+      );
+    } catch (err) {
+      res.status(err.status || 500).json(err.body || { detail: err.message });
+    }
+  });
+
   // --- YouTube Data API v3 (search.list + videos.list), bentuk respons sama dengan API asli ---
   const YT = [
     { id: 'bungaID0001', title: 'Bagian-bagian Bunga &amp; Fungsinya', ch: 'Kanal Sains', dur: 'PT4M30S', embed: true, lang: 'id', cat: '27' },

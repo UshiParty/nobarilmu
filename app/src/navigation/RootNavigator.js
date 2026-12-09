@@ -2,7 +2,7 @@
 //   belum login            -> Masuk / Daftar
 //   login, belum pilih minat -> Pilih Minat
 //   login                  -> Tab (Beranda, Nobar, Sumbang, Profil)
-//                             + Detail Kelas, Tonton, Ruang Nobar, Kuis Live, Scan benda, Tinjauan (kurator), Ubah Minat
+//                             + Detail Kelas, Tonton, Ruang Nobar, Kuis Live, Scan benda, Tanya PahamIn, Tinjauan (kurator), Ubah Minat
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
@@ -11,6 +11,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Feather } from '@expo/vector-icons';
 import StateView from '../components/StateView';
 import { useAuth } from '../context/AuthContext';
+import AskPahamInScreen from '../screens/AskPahamInScreen';
 import ClassDetailScreen from '../screens/ClassDetailScreen';
 import HomeScreen from '../screens/HomeScreen';
 import InterestsScreen from '../screens/InterestsScreen';
@@ -100,6 +101,7 @@ export default function RootNavigator() {
             <Stack.Screen name="Review" component={ReviewScreen} />
             <Stack.Screen name="Scan" component={ScanScreen} />
             <Stack.Screen name="WatchYoutube" component={WatchYoutubeScreen} />
+            <Stack.Screen name="AskPahamIn" component={AskPahamInScreen} />
             <Stack.Screen name="Interests" component={InterestsScreen} initialParams={{ onboarding: false }} />
           </>
         )}

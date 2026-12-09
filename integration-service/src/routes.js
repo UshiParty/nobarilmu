@@ -251,4 +251,107 @@ router.get(
   })
 );
 
+// ---------- "Tanya PahamIn": sesi belajar dengan pertanyaan bebas (PahamIn, kelompok Nadine) ----------
+// Pengguna bertanya bebas tentang topik kelas / hasil scan -> AI PahamIn memberi penjelasan ->
+// pengguna menulis ringkasan pemahaman (checkpoint, maks. 3x) -> jawaban lengkap baru terbuka.
+// Memanggil AI mereka dan memakai kuota (5 sesi/hari per pengguna, 100/hari untuk NobarIlmu), jadi
+// input diperiksa dulu di sini, tidak ada coba-ulang otomatis, dan tidak ada cache.
+
+/** Ubah kegagalan sesi PahamIn menjadi pesan yang jelas untuk pengguna NobarIlmu. */
+function pahaminSessionError(err, { creating = false } = {}) {
+  if (!(err instanceof UpstreamError)) return err;
+  const code = err.body && err.body.detail && typeof err.body.detail === 'object' && !Array.isArray(err.body.detail) ? err.body.detail.code : null;
+  switch (err.status) {
+    case 0:
+      return creating
+        ? new HttpError(504, 'UPSTREAM_TIMEOUT', 'PahamIn belum menjawab dalam 60 detik. Sesimu mungkin sudah terbuat: cek Riwayat dulu sebelum bertanya lagi.')
+        : new HttpError(504, 'UPSTREAM_TIMEOUT', 'PahamIn belum menjawab dalam 60 detik. Coba lagi sebentar.');
+    case 401:
+      return new HttpError(503, 'UPSTREAM_UNAVAILABLE', 'Akses NobarIlmu ke PahamIn sedang ditolak (API key). Kabari pengelola NobarIlmu.');
+    case 404:
+      return new HttpError(404, 'NOT_FOUND', 'Sesi Tanya PahamIn tidak ditemukan.');
+    case 409:
+      return code === 'ALREADY_UNLOCKED'
+        ? new HttpError(409, 'ALREADY_UNLOCKED', 'Sesi ini sudah terbuka. Muat ulang untuk melihat jawabannya.')
+        : new HttpError(409, 'ATTEMPTS_EXHAUSTED', 'Kesempatan menulis ringkasan (3x) sudah habis. Mulai pertanyaan baru, ya.');
+    case 422:
+      return new HttpError(400, 'VALIDATION_ERROR', 'Isian belum sesuai aturan PahamIn. Periksa panjang pertanyaan / ringkasan.');
+    case 429:
+      if (code === 'QUOTA_EXCEEDED') return new HttpError(429, 'QUOTA_EXCEEDED', 'Jatah 5 pertanyaan Tanya PahamIn-mu hari ini sudah habis. Coba lagi besok (reset 00.00 WIB).');
+      if (code === 'PARTNER_QUOTA_EXCEEDED') return new HttpError(429, 'PARTNER_QUOTA_EXCEEDED', 'Jatah harian NobarIlmu di PahamIn sudah habis. Coba lagi besok (reset 00.00 WIB).');
+      return new HttpError(429, 'RATE_LIMITED', 'PahamIn sedang ramai. Tunggu 1 menit lalu coba lagi.');
+    case 503:
+      return new HttpError(503, 'UPSTREAM_UNAVAILABLE', 'AI PahamIn sedang tidak tersedia. Jatah dan kesempatanmu tidak terpotong, coba lagi sebentar.');
+    default:
+      return new HttpError(503, 'UPSTREAM_UNAVAILABLE', `${err.message}. Coba lagi sebentar.`);
+  }
+}
+
+const textField = (v, field, min, max, label) => {
+  const t = typeof v === 'string' ? v.trim() : '';
+  if (t.length < min || t.length > max) throw bad(`${label} ${min}–${max} huruf`, field);
+  return t;
+};
+const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const sessionId = (id) => {
+  if (!SESSION_ID.test(id)) throw new HttpError(404, 'NOT_FOUND', 'Sesi Tanya PahamIn tidak ditemukan.');
+  return id;
+};
+const sessionBase = () => ({ source: pahamin.SERVICE, mode: pahamin.mode() });
+
+router.post(
+  '/pahamin/sessions',
+  requireUser,
+  ah(async (req, res) => {
+    const b = req.body || {};
+    const topic = textField(b.topic, 'topic', 2, 80, 'Topik');
+    const question = textField(b.question, 'question', 5, 1000, 'Pertanyaan');
+    try {
+      const s = await pahamin.startSession(req.user.id, topic, question);
+      res.status(201).json({ data: { ...sessionBase(), ...s } });
+    } catch (err) {
+      throw pahaminSessionError(err, { creating: true });
+    }
+  })
+);
+
+router.get(
+  '/pahamin/sessions',
+  requireUser,
+  ah(async (req, res) => {
+    try {
+      res.json({ data: { ...sessionBase(), status: 'ok', sessions: await pahamin.sessionHistory(req.user.id) } });
+    } catch (err) {
+      if (!(err instanceof UpstreamError)) throw err;
+      res.json({ data: { ...unavailable(pahamin.SERVICE, pahamin.mode(), err), sessions: [] } });
+    }
+  })
+);
+
+router.get(
+  '/pahamin/sessions/:id',
+  requireUser,
+  ah(async (req, res) => {
+    try {
+      res.json({ data: { ...sessionBase(), ...(await pahamin.sessionDetail(req.user.id, sessionId(req.params.id))) } });
+    } catch (err) {
+      throw pahaminSessionError(err);
+    }
+  })
+);
+
+router.post(
+  '/pahamin/sessions/:id/checkpoint',
+  requireUser,
+  ah(async (req, res) => {
+    const id = sessionId(req.params.id);
+    const summary = textField((req.body || {}).summary, 'summary', 30, 2000, 'Ringkasan');
+    try {
+      res.json({ data: { ...sessionBase(), ...(await pahamin.checkpoint(req.user.id, id, summary)) } });
+    } catch (err) {
+      throw pahaminSessionError(err);
+    }
+  })
+);
+
 module.exports = { router };

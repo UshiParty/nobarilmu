@@ -1,5 +1,7 @@
 import {
   normalizeRoomCode,
+  validateAsk,
+  validateSummary,
   validateConfirm,
   validateEmail,
   validateName,
@@ -97,4 +99,13 @@ test('form kelas baru kurator (aturan sama dengan server)', () => {
   expect(validateNewClass({ ...ok, category: null }).category).toBeDefined();
   expect(validateNewClass({ ...ok, tags: [] }).tags).toMatch(/1–6/);
   expect(validateNewClass({ ...ok, description: 'pendek' }).description).toMatch(/minimal 10/);
+});
+
+test('Tanya PahamIn: topik 2–80, pertanyaan 5–1000, ringkasan 30–2000', () => {
+  expect(validateAsk({ topic: 'batik', question: 'Kenapa pakai malam?' })).toEqual({});
+  expect(validateAsk({ topic: ' b ', question: 'Apa' })).toEqual({ topic: expect.any(String), question: expect.any(String) });
+  expect(validateAsk({ topic: 'x'.repeat(81), question: 'y'.repeat(1001) })).toEqual({ topic: expect.any(String), question: expect.any(String) });
+  expect(validateSummary('terlalu pendek')).toMatch(/minimal 30/);
+  expect(validateSummary('Malam menutup kain supaya pewarna tidak masuk.')).toBeNull();
+  expect(validateSummary('z'.repeat(2001))).toMatch(/maksimal/);
 });

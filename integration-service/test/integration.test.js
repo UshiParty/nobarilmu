@@ -234,6 +234,63 @@ test('PahamIn mati -> bagian diskusi "tidak tersedia", halaman tetap jalan', asy
 
 // ---------------- YouTube: video terkait (belum dikurasi) ----------------
 
+test('Tanya PahamIn (HTTP ke mock kontrak v1.0): tanya -> checkpoint gagal -> lolos -> jawaban terbuka', async () => {
+  config.pahaminBaseUrl = `${mockUrl}/pahamin`;
+  config.pahaminApiKey = MOCK_KEY;
+  try {
+    assert.equal((await call('POST', '/pahamin/sessions', { topic: 'batik', question: 'Apa?' })).status, 400);
+
+    const start = await call('POST', '/pahamin/sessions', { topic: '  Asal-usul   Batik ', question: 'Kenapa batik pakai malam?' });
+    assert.equal(start.status, 201);
+    const s = start.body.data;
+    assert.equal(s.topic, 'asal-usul batik');
+    assert.equal(s.status, 'locked');
+    assert.equal(s.finalResult, null);
+    assert.equal(s.attemptsLeft, 3);
+    assert.ok(s.explanation.length > 0);
+    assert.equal(s.quota.userLimit, 5);
+
+    // ringkasan terlalu pendek ditolak di sini, tidak memakai kesempatan
+    assert.equal((await call('POST', `/pahamin/sessions/${s.id}/checkpoint`, { summary: 'pendek' })).status, 400);
+
+    const copy = await call('POST', `/pahamin/sessions/${s.id}/checkpoint`, { summary: s.explanation });
+    assert.equal(copy.body.data.passed, false);
+    assert.equal(copy.body.data.finalResult, null);
+    assert.equal(copy.body.data.attemptsLeft, 2);
+
+    const ok = await call('POST', `/pahamin/sessions/${s.id}/checkpoint`, {
+      summary: 'Malam menutup bagian kain supaya pewarna tidak masuk, jadi motifnya tetap terlihat.',
+    });
+    assert.equal(ok.body.data.passed, true);
+    assert.equal(ok.body.data.status, 'unlocked');
+    assert.ok(ok.body.data.finalResult);
+
+    const again = await call('POST', `/pahamin/sessions/${s.id}/checkpoint`, { summary: 'x'.repeat(40) });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.error.code, 'ALREADY_UNLOCKED');
+
+    const detail = await call('GET', `/pahamin/sessions/${s.id}`);
+    assert.equal(detail.body.data.status, 'unlocked');
+    const history = await call('GET', '/pahamin/sessions');
+    assert.ok(history.body.data.sessions.some((x) => x.id === s.id));
+
+    // pertanyaan tadi langsung menambah tanya-jawab topik itu (cache topik dibuang)
+    const qa = await call('GET', '/classes/asal-usul-batik/context');
+    assert.equal(qa.body.data.faq.status, 'ok');
+
+    // AI mereka mati -> 503 dengan pesan jelas
+    failNext.count = 1;
+    const down = await call('POST', '/pahamin/sessions', { topic: 'gamelan', question: 'Apa itu laras pelog?' });
+    assert.equal(down.status, 503);
+    assert.match(down.body.error.message, /tidak terpotong/);
+    assert.equal((await call('GET', '/pahamin/sessions/bukan-sesi-saya')).status, 404);
+  } finally {
+    config.pahaminBaseUrl = '';
+    config.pahaminApiKey = '';
+    failNext.count = 0;
+  }
+});
+
 test('YouTube: tanpa key -> fitur mati dengan pesan jelas', async () => {
   config.youtubeApiKey = '';
   const r = await call('GET', '/youtube/related?q=bunga');

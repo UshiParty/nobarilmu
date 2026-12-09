@@ -134,6 +134,8 @@ export const Api = {
   endQuiz: (code, id) => post(`/rooms/${enc(code)}/quizzes/${id}/end`),
 };
 
+const ASK_TIMEOUT_MS = 75000;
+
 const integration = (method, path, opts = {}) =>
   request(method, path, { ...opts, base: INTEGRATION_BASE_URL, serverName: 'Layanan integrasi' });
 
@@ -155,4 +157,10 @@ export const Integration = {
   discussion: (classId) => integration('GET', `/classes/${enc(classId)}/discussion`, { timeoutMs: SLOW_TIMEOUT_MS }),
   // Materi satu topik LensAjar: ringkasan, poin penting, aktivitas, soal kuis
   lensajarTopic: (id) => integration('GET', `/lensajar/topics/${enc(id)}`, { timeoutMs: SLOW_TIMEOUT_MS }),
+  // "Tanya PahamIn" (kelompok Nadine): tanya bebas -> penjelasan AI -> ringkasan (checkpoint) ->
+  // jawaban lengkap terbuka. Memanggil AI mereka (server menunggu sampai 60 detik), jadi timeout 75 detik.
+  askStart: (topic, question) => integration('POST', '/pahamin/sessions', { body: { topic, question }, timeoutMs: ASK_TIMEOUT_MS }),
+  askCheckpoint: (id, summary) => integration('POST', `/pahamin/sessions/${enc(id)}/checkpoint`, { body: { summary }, timeoutMs: ASK_TIMEOUT_MS }),
+  askDetail: (id) => integration('GET', `/pahamin/sessions/${enc(id)}`, { timeoutMs: SLOW_TIMEOUT_MS }),
+  askHistory: () => integration('GET', '/pahamin/sessions', { timeoutMs: SLOW_TIMEOUT_MS }),
 };

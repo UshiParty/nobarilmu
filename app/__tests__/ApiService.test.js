@@ -127,3 +127,18 @@ test('alamat WebSocket mengikuti alamat API', () => {
   expect(roomSocketUrl('K7QX2M', 'a b', 'https://kelompokFarizRiko.stei.site/api')).toBe('wss://kelompokFarizRiko.stei.site/ws/rooms/K7QX2M?token=a%20b');
   expect(roomSocketUrl('K7QX2M', 't', 'http://100.64.112.57:8080/api')).toBe('ws://100.64.112.57:8080/ws/rooms/K7QX2M?token=t');
 });
+
+test('Integration: Tanya PahamIn (sesi, checkpoint, riwayat)', async () => {
+  fetch.mockReturnValue(json(201, { data: { id: 'abc123', status: 'locked' } }));
+  await Integration.askStart('batik', 'Kenapa pakai malam?');
+  expect(fetch.mock.calls[0][0]).toBe('https://contoh-int.test/api/pahamin/sessions');
+  expect(fetch.mock.calls[0][1].method).toBe('POST');
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ topic: 'batik', question: 'Kenapa pakai malam?' });
+  await Integration.askCheckpoint('abc123', 'ringkasan');
+  expect(fetch.mock.calls[1][0]).toBe('https://contoh-int.test/api/pahamin/sessions/abc123/checkpoint');
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ summary: 'ringkasan' });
+  await Integration.askHistory();
+  expect(fetch.mock.calls[2][0]).toBe('https://contoh-int.test/api/pahamin/sessions');
+  await Integration.askDetail('abc123');
+  expect(fetch.mock.calls[3][0]).toBe('https://contoh-int.test/api/pahamin/sessions/abc123');
+});

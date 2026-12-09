@@ -17,6 +17,8 @@ const config = {
   pahaminBaseUrl: trim(process.env.PAHAMIN_BASE_URL),
   pahaminApiKey: process.env.PAHAMIN_API_KEY || '',
   pahaminTimeoutMs: Number(process.env.PAHAMIN_TIMEOUT_MS || 5000),
+  // Sesi belajar "Tanya PahamIn" memanggil AI mereka: saran mereka timeout 35–60 detik.
+  pahaminSessionTimeoutMs: Number(process.env.PAHAMIN_SESSION_TIMEOUT_MS || 60000),
 
   // YouTube Data API v3: cari video terkait untuk topik yang belum punya kelas mini.
   // Key sama dengan YOUTUBE_API_KEY di backend/.env STB. Kosong = fitur "video terkait" dimatikan.

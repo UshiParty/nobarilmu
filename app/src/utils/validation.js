@@ -122,3 +122,23 @@ export function validateNewClass({ title, category, description, tags }) {
   else if (tg.some((x) => x.length < 2 || x.length > 30)) errors.tags = 'Setiap tag 2–30 karakter.';
   return errors;
 }
+
+/** "Tanya PahamIn": aturan sama dengan kontrak PahamIn v1.0 (topik 2–80, pertanyaan 5–1000). */
+export function validateAsk({ topic, question }) {
+  const errors = {};
+  const t = (topic || '').trim();
+  if (t.length < 2) errors.topic = 'Topik minimal 2 huruf.';
+  else if (t.length > 80) errors.topic = 'Topik maksimal 80 huruf.';
+  const q = (question || '').trim();
+  if (q.length < 5) errors.question = 'Tulis pertanyaanmu, minimal 5 huruf.';
+  else if (q.length > 1000) errors.question = 'Pertanyaan maksimal 1000 huruf.';
+  return errors;
+}
+
+/** Ringkasan pemahaman (checkpoint PahamIn): 30–2000 huruf, dengan kata-kata sendiri. */
+export function validateSummary(value) {
+  const v = (value || '').trim();
+  if (v.length < 30) return `Ringkasan minimal 30 huruf (sekarang ${v.length}).`;
+  if (v.length > 2000) return 'Ringkasan maksimal 2000 huruf.';
+  return null;
+}

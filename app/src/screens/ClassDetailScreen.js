@@ -112,7 +112,11 @@ export default function ClassDetailScreen({ navigation, route }) {
 
             {c.description ? <AppText style={{ fontSize: 14, lineHeight: 22, color: '#3A3F4B' }}>{c.description}</AppText> : null}
 
-            <ContextCards context={context} nearby={nearby} />
+            <ContextCards
+              context={context}
+              nearby={nearby}
+              onAsk={(faqTopic) => navigation.navigate('AskPahamIn', { topic: faqTopic || c.title.toLowerCase(), context: `kelas ${c.title}` })}
+            />
 
             <View style={{ gap: 4 }}>
               <AppText weight="extrabold" style={{ fontSize: 16, marginBottom: 4 }}>
@@ -131,7 +135,7 @@ export default function ClassDetailScreen({ navigation, route }) {
 }
 
 /** Bagian dari layanan lain. Kalau layanan integrasi mati, cukup tampilkan pesan singkat. */
-function ContextCards({ context, nearby: nearbyState }) {
+function ContextCards({ context, nearby: nearbyState, onAsk }) {
   if (!context && !nearbyState) return null;
   const { topic, faq } = context && !context.error ? context : {};
   const nearby = nearbyState && nearbyState !== 'loading' && !nearbyState.error ? nearbyState : null;
@@ -214,13 +218,13 @@ function ContextCards({ context, nearby: nearbyState }) {
           ) : null}
         </View>
       ) : null}
-      {faq ? <FaqCard faq={faq} /> : null}
+      {faq ? <FaqCard faq={faq} onAsk={() => onAsk(faq.topic)} /> : null}
     </>
   );
 }
 
 /** Tanya-jawab konsep dari PahamIn: jawaban baru muncul setelah diketuk (pikirkan dulu, baru lihat). */
-function FaqCard({ faq }) {
+function FaqCard({ faq, onAsk }) {
   const [open, setOpen] = useState({});
   return (
     <View style={styles.box}>
@@ -232,7 +236,7 @@ function FaqCard({ faq }) {
         <AppText style={{ fontSize: 13, color: colors.muted }}>{faq.message}</AppText>
       ) : faq.status === 'empty' ? (
         <AppText style={{ fontSize: 13, color: colors.muted }}>
-          Belum ada tanya-jawab di PahamIn untuk topik ini. Datanya bertambah saat ada yang belajar topik ini di aplikasi PahamIn.
+          Belum ada tanya-jawab di PahamIn untuk topik ini. Jadilah yang pertama: tanyakan sesuatu lewat Tanya PahamIn, nanti tanya-jawabnya muncul di sini.
         </AppText>
       ) : (
         <AppText style={{ fontSize: 13, color: colors.muted }}>Jawab dulu dalam hati, lalu ketuk untuk melihat jawabannya.</AppText>
@@ -254,6 +258,9 @@ function FaqCard({ faq }) {
           {open[i] ? <AppText style={{ fontSize: 14, lineHeight: 21, color: '#3A3F4B' }}>{q.answer}</AppText> : null}
         </Pressable>
       ))}
+      {faq.status !== 'unavailable' ? (
+        <Button title="Tanya PahamIn" variant="outline" onPress={onAsk} />
+      ) : null}
     </View>
   );
 }

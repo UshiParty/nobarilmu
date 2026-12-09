@@ -181,6 +181,12 @@ export default function ScanScreen({ navigation }) {
                 )}
               </View>
 
+              <Button
+                title={`Tanya PahamIn tentang ${d.detected.name || d.object}`}
+                variant="outline"
+                onPress={() => navigation.navigate('AskPahamIn', { topic: (d.detected.name || d.object).toLowerCase(), context: `hasil scan "${d.detected.name || d.object}"` })}
+              />
+
               {d.classes.length === 0 ? <RelatedVideos query={d.detected.name || d.object} topic={d.topics[0] ? d.topics[0].title : undefined} navigation={navigation} /> : null}
 
               <View style={{ gap: 8 }}>
