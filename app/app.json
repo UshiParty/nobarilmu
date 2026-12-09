@@ -16,7 +16,10 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#C2410C"
-      }
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "icon": "./assets/icon.png",
     "web": {
@@ -39,6 +42,11 @@
           "cameraPermission": "NobarIlmu memakai kamera untuk memfoto benda di sekitarmu lalu mencarikan kelas mini yang cocok."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "5dc2839b-3bd8-44f3-a2cb-3b0252db220c"
+      }
+    }
   }
 }
