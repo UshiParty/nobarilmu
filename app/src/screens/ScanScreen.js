@@ -181,7 +181,7 @@ export default function ScanScreen({ navigation }) {
                 )}
               </View>
 
-              {d.classes.length === 0 ? <RelatedVideos query={d.detected.name || d.object} navigation={navigation} /> : null}
+              {d.classes.length === 0 ? <RelatedVideos query={d.detected.name || d.object} topic={d.topics[0] ? d.topics[0].title : undefined} navigation={navigation} /> : null}
 
               <View style={{ gap: 8 }}>
                 <AppText weight="extrabold" style={styles.h2}>

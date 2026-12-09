@@ -105,17 +105,65 @@ router.get(
   })
 );
 
-// ---------- Detail Kelas: Ringkasan Topik (Wikipedia) + "Coba di sekitarmu" (LensAjar) ----------
+// ---------- Detail Kelas: Ringkasan Topik (Wikipedia) + "Uji pahammu" (PahamIn) ----------
+// "Coba di sekitarmu" (LensAjar) punya endpoint sendiri (/nearby) karena LensAjar bisa 6–60 detik:
+// bagian yang cepat tidak boleh ikut menunggu bagian yang lambat.
 
 /** Kata yang di-scan untuk sebuah kelas: judul kelas memberi topik LensAjar yang paling nyambung
  *  (dicoba 8 Des: "Sains di Dapur" -> "Reaksi Kimia Pengembang Roti", sedangkan tag "eksperimen" -> "Metode Ilmiah"). */
 const scanSeed = (cls) => cls.title;
+const NEARBY_DEADLINE_MS = 20000;
+
+/** Gagal bila lebih lama dari `ms`; permintaan aslinya tetap jalan dan hasilnya masuk cache. */
+function withDeadline(promise, ms, service) {
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new UpstreamError(service, `${service} masih memproses (lebih dari ${ms / 1000} detik)`)), ms);
+  });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
+async function nearbyFor(cls) {
+  const seed = scanSeed(cls);
+  const scan = await lensajar.scanByName(seed);
+  const topic = bestTopicForClass(scan.value, cls);
+  if (!topic) return { source: lensajar.SERVICE, mode: lensajar.mode(), status: scan.status, seed, topic: null };
+  const c = await lensajar.content(topic.id);
+  return {
+    source: lensajar.SERVICE,
+    mode: lensajar.mode(),
+    status: scan.status === 'cache' || c.status === 'cache' ? 'cache' : 'ok',
+    seed,
+    topic: { id: topic.id, title: c.value.title || topic.title, subject: topic.subject, level: topic.level, aiGenerated: topic.aiGenerated },
+    activity: c.value.activity,
+    keyPoints: c.value.keyPoints.slice(0, 3),
+    quizCount: c.value.quiz.length,
+  };
+}
+
+/** Siapkan cache LensAjar untuk semua kelas di belakang layar (paling sering 1x / 30 menit). */
+let lastWarm = 0;
+function warmNearby(token) {
+  if (lensajar.mode() !== 'live' || Date.now() - lastWarm < 30 * 60 * 1000) return;
+  lastWarm = Date.now();
+  (async () => {
+    const classes = await core.allClasses(token);
+    for (const c of classes) {
+      try {
+        await nearbyFor({ title: c.title, tags: c.tags });
+      } catch {
+        // gagal satu kelas tidak apa-apa; dicoba lagi saat kelas itu dibuka
+      }
+    }
+  })().catch(() => {});
+}
 
 router.get(
   '/classes/:idOrSlug/context',
   requireUser,
   ah(async (req, res) => {
     const cls = await core.classDetail(req.token, req.params.idOrSlug);
+    warmNearby(req.token);
 
     const topicP = cls.wikiTitle
       ? wikipedia
@@ -123,24 +171,6 @@ router.get(
           .then(({ value, status }) => ({ source: 'Wikipedia', mode: 'live', status, ...value }))
           .catch((err) => unavailable('Wikipedia', 'live', err))
       : Promise.resolve(null);
-
-    const nearbyP = (async () => {
-      const seed = scanSeed(cls);
-      const scan = await lensajar.scanByName(seed);
-      const topic = bestTopicForClass(scan.value, cls);
-      if (!topic) return { source: lensajar.SERVICE, mode: lensajar.mode(), status: scan.status, seed, topic: null };
-      const c = await lensajar.content(topic.id);
-      return {
-        source: lensajar.SERVICE,
-        mode: lensajar.mode(),
-        status: scan.status === 'cache' || c.status === 'cache' ? 'cache' : 'ok',
-        seed,
-        topic: { id: topic.id, title: c.value.title || topic.title, subject: topic.subject, level: topic.level, aiGenerated: topic.aiGenerated },
-        activity: c.value.activity,
-        keyPoints: c.value.keyPoints.slice(0, 3),
-        quizCount: c.value.quiz.length,
-      };
-    })().catch((err) => ({ ...unavailable(lensajar.SERVICE, lensajar.mode(), err), topic: null }));
 
     // Tanya-jawab konsep dari PahamIn (kelompok Nadine).
     const faqP = (async () => {
@@ -151,8 +181,22 @@ router.get(
       return { source: pahamin.SERVICE, mode: pahamin.mode(), status, topic: t.topic, items: r.value };
     })().catch((err) => ({ ...unavailable(pahamin.SERVICE, pahamin.mode(), err), topic: null, items: [] }));
 
-    const [topic, nearby, faq] = await Promise.all([topicP, nearbyP, faqP]);
-    res.json({ data: { classId: cls.id, topic, nearby, faq } });
+    const [topic, faq] = await Promise.all([topicP, faqP]);
+    res.json({ data: { classId: cls.id, topic, faq } });
+  })
+);
+
+// "Coba di sekitarmu": aktivitas & poin penting dari topik LensAjar yang paling cocok dengan kelas.
+router.get(
+  '/classes/:idOrSlug/nearby',
+  requireUser,
+  ah(async (req, res) => {
+    const cls = await core.classDetail(req.token, req.params.idOrSlug);
+    try {
+      res.json({ data: await withDeadline(nearbyFor(cls), NEARBY_DEADLINE_MS, lensajar.SERVICE) });
+    } catch (err) {
+      res.json({ data: { ...unavailable(lensajar.SERVICE, lensajar.mode(), err), topic: null } });
+    }
   })
 );
 
@@ -166,13 +210,15 @@ router.get(
   ah(async (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     if (q.length < 2 || q.length > 60) throw bad('Kata kunci 2–60 huruf', 'q');
+    // topic (opsional): judul topik belajar yang lebih spesifik, mis. dari LensAjar.
+    const topic = typeof req.query.topic === 'string' ? req.query.topic.trim().slice(0, 100) : '';
     const base = { source: youtube.SERVICE, mode: 'live', curated: false, query: q };
     if (!youtube.enabled()) {
       return res.json({ data: { ...base, mode: 'off', status: 'unavailable', message: 'Pencarian YouTube belum diatur (YOUTUBE_API_KEY di layanan integrasi).', videos: [] } });
     }
     try {
-      const r = await youtube.related(q);
-      res.json({ data: { ...base, status: r.value.length ? r.status : 'empty', videos: r.value } });
+      const r = await youtube.related(q, topic);
+      res.json({ data: { ...base, searchQuery: r.searchQuery, status: r.value.length ? r.status : 'empty', videos: r.value } });
     } catch (err) {
       res.json({ data: { ...base, ...unavailable(youtube.SERVICE, 'live', err), videos: [] } });
     }

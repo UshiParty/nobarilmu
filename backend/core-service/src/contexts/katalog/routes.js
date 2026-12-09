@@ -5,7 +5,7 @@ const { db } = require('../../db');
 const v = require('../../shared/validate');
 const { ah, badRequest, notFound, conflict, forbidden } = require('../../shared/errors');
 const { requireUser, requireUserOrApiKey, requireRole } = require('../../shared/auth');
-const { fetchVideoMeta, thumbnailUrl } = require('./youtube');
+const { fetchVideoMeta, thumbnailUrl, relatedVideos } = require('./youtube');
 
 const router = express.Router();
 
@@ -223,6 +223,66 @@ router.get('/videos/submissions/mine', requireUser, (req, res) => {
     data: rows.map((r) => ({ ...toVideo(r), classTitle: r.class_title, reviewNote: r.review_note })),
   });
 });
+
+// Video terkait sebuah benda/topik, untuk kelompok scan benda (LensAjar): bagian "Video" di aplikasi
+// mereka. Isinya dua lapis, berurutan:
+//   1. curated : video dari kelas mini NobarIlmu yang tag spesifiknya muncul di q/topic (sudah dikurasi)
+//   2. youtube : pencarian video materi belajar di YouTube (BELUM dikurasi, curated:false)
+// ?q=laptop (wajib, nama benda)  &topic=Mengenal Komponen Dasar Komputer (opsional, lebih spesifik)
+const GENERIC_TAGS = new Set([
+  'budaya', 'sejarah', 'sains', 'lingkungan', 'seni', 'bahasa', 'teknologi', 'kesehatan',
+  'matematika', 'kimia', 'fisika', 'biologi', 'musik', 'geometri', 'eksperimen', 'bencana', 'mitigasi', 'jawa',
+]);
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const hasWord = (word, text) => new RegExp(`(^|[^a-z0-9])${escapeRe(word)}([^a-z0-9]|$)`).test(text);
+
+router.get(
+  '/videos/related',
+  requireUserOrApiKey,
+  ah(async (req, res) => {
+    const q = v.str(req.query.q, 'q', { min: 2, max: 60 });
+    const topic = req.query.topic ? v.str(req.query.topic, 'topic', { min: 2, max: 120 }) : null;
+    const limit = req.query.limit ? v.int(req.query.limit, 'limit', { min: 1, max: 8 }) : 8;
+    const text = `${q} ${topic || ''}`.toLowerCase();
+
+    const classes = db
+      .prepare(`${CLASS_SUMMARY_SQL} GROUP BY c.id HAVING video_count > 0 ORDER BY c.id`)
+      .all()
+      .map(toClassSummary)
+      .map((c) => ({ c, tags: c.tags.filter((t) => !GENERIC_TAGS.has(t.toLowerCase()) && hasWord(t.toLowerCase(), text)) }))
+      .filter((x) => x.tags.length > 0);
+    const curated = [];
+    for (const { c, tags } of classes) {
+      const rows = db
+        .prepare("SELECT * FROM videos WHERE class_id = ? AND status = 'disetujui' ORDER BY position")
+        .all(c.id);
+      for (const r of rows) {
+        curated.push({
+          ...toVideo(r),
+          url: `https://www.youtube.com/watch?v=${r.youtube_id}`,
+          curated: true,
+          class: { id: c.id, slug: c.slug, title: c.title, category: c.category },
+          matchedTags: tags,
+        });
+      }
+    }
+
+    const yt = await relatedVideos(q, topic);
+    const seen = new Set(curated.map((x) => x.youtubeId));
+    const youtube = yt.videos.filter((x) => !seen.has(x.youtubeId)).slice(0, limit);
+
+    res.json({
+      data: {
+        query: q,
+        topic,
+        curated,
+        youtube,
+        youtubeStatus: yt.status,
+        searchQuery: yt.searchQuery,
+      },
+    });
+  })
+);
 
 router.get('/videos/pending', requireUser, requireRole('kurator'), (_req, res) => {
   const rows = db

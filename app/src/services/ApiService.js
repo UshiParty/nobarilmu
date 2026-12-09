@@ -141,13 +141,16 @@ const integration = (method, path, opts = {}) =>
 export const Integration = {
   isConfigured: () => !!INTEGRATION_BASE_URL,
   health: () => integration('GET', '/health', { auth: false }),
-  // Ringkasan Wikipedia + "Coba di sekitarmu" (LensAjar) + tanya-jawab konsep (PahamIn)
-  classContext: (idOrSlug) => integration('GET', `/classes/${enc(idOrSlug)}/context`, { timeoutMs: SLOW_TIMEOUT_MS }),
+  // Ringkasan Wikipedia + tanya-jawab konsep "Uji pahammu" (PahamIn)
+  classContext: (idOrSlug) => integration('GET', `/classes/${enc(idOrSlug)}/context`),
+  // "Coba di sekitarmu" (LensAjar) terpisah karena bisa lambat (server membatasi 20 detik)
+  classNearby: (idOrSlug) => integration('GET', `/classes/${enc(idOrSlug)}/nearby`, { timeoutMs: 30000 }),
   // Scan benda (LensAjar): { object: 'roda' } atau { image: '<base64>', mimeType: 'image/jpeg' }
   // -> topik belajar + kelas mini NobarIlmu yang cocok
   scan: (input) => integration('POST', '/scan', { body: input, timeoutMs: SLOW_TIMEOUT_MS }),
   // Video YouTube terkait (BELUM dikurasi) untuk topik yang belum punya kelas mini
-  youtubeRelated: (q) => integration('GET', `/youtube/related?q=${enc(q)}`),
+  // topic (opsional) = topik belajar yang lebih spesifik, mis. judul topik LensAjar
+  youtubeRelated: (q, topic) => integration('GET', `/youtube/related?q=${enc(q)}${topic ? `&topic=${enc(topic)}` : ''}`),
   // Pertanyaan pemantik diskusi untuk Ruang Nobar (PahamIn, kelompok Nadine)
   discussion: (classId) => integration('GET', `/classes/${enc(classId)}/discussion`, { timeoutMs: SLOW_TIMEOUT_MS }),
   // Materi satu topik LensAjar: ringkasan, poin penting, aktivitas, soal kuis

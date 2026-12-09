@@ -350,6 +350,38 @@ paths:
       summary: Antrean sumbangan (kurator)
       security: [{ BearerAuth: [] }]
       responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Error403' } }
+  /videos/related:
+    get:
+      tags: [Katalog]
+      summary: Video terkait sebuah benda/topik (untuk kelompok scan benda)
+      description: |
+        Dua lapis hasil: `curated` = video dari kelas mini NobarIlmu yang tag spesifiknya muncul
+        di `q`/`topic` (sudah dikurasi, ada info kelasnya); `youtube` = hasil pencarian video materi
+        belajar di YouTube (bahasa Indonesia, kategori Education, 1–20 menit, lagu/hiburan dibuang),
+        BELUM dikurasi (`curated: false`). Hasil YouTube di-cache 24 jam per kata kunci.
+        `youtubeStatus`: ok | cache | off | unavailable (kalau YouTube gagal, `curated` tetap dikirim).
+      security: [{ BearerAuth: [] }, { ApiKey: [] }]
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 60 }, example: laptop, description: Nama benda hasil scan }
+        - { name: topic, in: query, schema: { type: string, maxLength: 120 }, example: Mengenal Komponen Dasar Komputer, description: Judul topik belajar (opsional, membuat hasil lebih spesifik) }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 8, default: 8 }, description: Maksimal video YouTube }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                data:
+                  query: laptop
+                  topic: Mengenal Komponen Dasar Komputer
+                  curated:
+                    - { id: 14, youtubeId: _fl7wWbV604, title: 'Kayak Gimana Bentuk Internet Sebenernya?', durationSec: 253, url: 'https://www.youtube.com/watch?v=_fl7wWbV604', thumbnailUrl: 'https://i.ytimg.com/vi/_fl7wWbV604/hqdefault.jpg', curated: true, class: { id: 5, slug: cara-kerja-internet, title: Cara Kerja Internet, category: Teknologi }, matchedTags: [komputer] }
+                  youtube:
+                    - { youtubeId: '(id video)', title: BAGIAN-BAGIAN KOMPUTER DAN FUNGSINYA, channel: Sabar Giawa, durationSec: 289, url: 'https://www.youtube.com/watch?v=(id video)', thumbnailUrl: 'https://i.ytimg.com/vi/(id video)/hqdefault.jpg', curated: false }
+                  youtubeStatus: ok
+                  searchQuery: mengenal komponen dasar komputer materi pelajaran
+        '400': { $ref: '#/components/responses/Error400' }
+        '401': { $ref: '#/components/responses/Error401' }
   /videos/{id}:
     get:
       tags: [Katalog]

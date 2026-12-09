@@ -11,6 +11,7 @@ process.env.DB_PATH = path.join(tmp, 'test.db');
 process.env.JWT_SECRET = 'x'.repeat(40);
 process.env.SEED_PASSWORD = 'rahasia-uji-123';
 process.env.DEMO_API_KEY = 'nbi_demo_key_untuk_uji_saja';
+process.env.YOUTUBE_API_KEY = ''; // uji tanpa jaringan: pencarian YouTube mati
 
 const http = require('node:http');
 const WebSocket = require('ws');
@@ -92,6 +93,27 @@ test('filter tag untuk kelompok scan benda (pakai API key)', async () => {
   assert.equal(none.body.data.length, 0, 'tag harus persis, bukan sebagian');
   const noKey = await call('GET', '/classes?tag=banjir');
   assert.equal(noKey.status, 401);
+});
+
+test('Video terkait benda untuk LensAjar: video kurasi dulu, YouTube berlabel', async () => {
+  const apiKey = process.env.DEMO_API_KEY;
+  const noAuth = await call('GET', '/videos/related?q=batik');
+  assert.equal(noAuth.status, 401);
+
+  const batik = await call('GET', '/videos/related?q=kain%20batik', { apiKey });
+  assert.equal(batik.status, 200);
+  assert.ok(batik.body.data.curated.length > 0);
+  assert.ok(batik.body.data.curated.every((x) => x.curated === true && x.class.slug === 'asal-usul-batik'));
+  assert.equal(batik.body.data.youtubeStatus, 'off');
+
+  // tag umum (budaya) saja tidak cukup; topik yang lebih spesifik ikut dicocokkan
+  const laptop = await call('GET', '/videos/related?q=laptop&topic=Mengenal%20Komponen%20Dasar%20Komputer', { apiKey });
+  assert.deepEqual([...new Set(laptop.body.data.curated.map((x) => x.class.slug))], ['cara-kerja-internet']);
+  const budaya = await call('GET', '/videos/related?q=budaya', { apiKey });
+  assert.equal(budaya.body.data.curated.length, 0);
+
+  const bad = await call('GET', '/videos/related', { apiKey });
+  assert.equal(bad.status, 400);
 });
 
 test('Catatan Detik: detik harus di dalam durasi video', async () => {

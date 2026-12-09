@@ -34,11 +34,12 @@ let intUrl;
 let mockUrl;
 let token;
 const failNext = { count: 0 };
+const lastSearch = {};
 
 before(async () => {
   seedIfEmpty();
   const coreUrl = await listen(coreApp);
-  mockUrl = await listen(createMockApp({ failNext }));
+  mockUrl = await listen(createMockApp({ failNext, lastSearch }));
   config.coreApiUrl = `${coreUrl}/api`;
   config.wikipediaBaseUrl = `${mockUrl}/wiki`;
   config.lensajarBaseUrl = '';
@@ -155,14 +156,16 @@ test('LensAjar gagal sekali (500) -> dicoba ulang otomatis', async () => {
   assert.deepEqual(r.body.data.classes.map((c) => c.slug), ['siaga-banjir']);
 });
 
-test('Detail Kelas: Wikipedia + "Coba di sekitarmu" dari LensAjar', async () => {
+test('Detail Kelas: Wikipedia (context) dan "Coba di sekitarmu" LensAjar (nearby) terpisah', async () => {
   config.lensajarBaseUrl = '';
   const r = await call('GET', '/classes/asal-usul-batik/context');
   assert.equal(r.status, 200);
   assert.equal(r.body.data.topic.title, 'Batik');
+  assert.equal(r.body.data.nearby, undefined, 'LensAjar tidak ikut di context supaya tidak memperlambat');
   // Mock tidak mengenal "batik" -> tidak ada topik, tapi halaman tetap jalan.
-  assert.equal(r.body.data.nearby.seed, 'Asal-usul Batik');
-  assert.equal(r.body.data.nearby.topic, null);
+  const n = await call('GET', '/classes/asal-usul-batik/nearby');
+  assert.equal(n.body.data.seed, 'Asal-usul Batik');
+  assert.equal(n.body.data.topic, null);
 });
 
 test('LensAjar mati -> scan 503 dengan pesan, Detail Kelas tetap jalan', async () => {
@@ -170,9 +173,10 @@ test('LensAjar mati -> scan 503 dengan pesan, Detail Kelas tetap jalan', async (
   const scan = await call('POST', '/scan', { object: 'meja' });
   assert.equal(scan.status, 503);
   assert.match(scan.body.error.message, /LensAjar/);
+  const near = await call('GET', '/classes/siaga-banjir/nearby');
+  assert.equal(near.status, 200);
+  assert.equal(near.body.data.status, 'unavailable');
   const ctx = await call('GET', '/classes/siaga-banjir/context');
-  assert.equal(ctx.status, 200);
-  assert.equal(ctx.body.data.nearby.status, 'unavailable');
   assert.equal(ctx.body.data.topic.title, 'Banjir', 'Wikipedia tetap tampil');
 
   // Hasil scan yang pernah berhasil tetap tersedia dari cache.
@@ -243,7 +247,13 @@ test('YouTube: hanya video Indonesia, 1–20 menit, boleh di-embed; ditandai bel
   config.youtubeBaseUrl = `${mockUrl}/youtube`;
   const r = await call('GET', '/youtube/related?q=Bunga');
   assert.equal(r.body.data.curated, false);
-  assert.deepEqual(r.body.data.videos.map((v) => v.youtubeId), ['bungaID0001'], 'buang: bahasa Inggris, 2 jam, embed mati, 30 detik');
+  assert.deepEqual(r.body.data.videos.map((v) => v.youtubeId), ['bungaID0001'], 'buang: bahasa Inggris, 2 jam, embed mati, 30 detik, lirik lagu, kategori Musik');
+  assert.equal(lastSearch.videoCategoryId, '27', 'hanya kategori Education');
+  assert.equal(lastSearch.q, 'bunga materi pelajaran');
+
+  // Topik belajar dari LensAjar dipakai sebagai kata kunci yang lebih spesifik.
+  await call('GET', '/youtube/related?q=bunga&topic=' + encodeURIComponent('Bagian-bagian bunga dan fungsinya'));
+  assert.equal(lastSearch.q, 'bagian-bagian bunga dan fungsinya materi pelajaran');
   assert.equal(r.body.data.videos[0].title, 'Bagian-bagian Bunga & Fungsinya');
   assert.equal(r.body.data.videos[0].durationSec, 270);
   const none = await call('GET', '/youtube/related?q=xyzxyz');

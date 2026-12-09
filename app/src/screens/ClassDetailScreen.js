@@ -19,6 +19,7 @@ export default function ClassDetailScreen({ navigation, route }) {
   // Ringkasan Wikipedia + "Coba di sekitarmu" (LensAjar, kelompok Dita) + "Uji pahammu" (PahamIn,
   // kelompok Nadine), lewat layanan integrasi. Opsional.
   const [context, setContext] = useState(null);
+  const [nearby, setNearby] = useState(null); // 'loading' | data | { error }
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
@@ -43,6 +44,11 @@ export default function ClassDetailScreen({ navigation, route }) {
     Integration.classContext(id)
       .then(({ data }) => !cancelled && setContext(data))
       .catch((err) => !cancelled && setContext({ error: err.message }));
+    // LensAjar bisa lambat: dimuat terpisah supaya bagian lain tidak ikut menunggu.
+    setNearby('loading');
+    Integration.classNearby(id)
+      .then(({ data }) => !cancelled && setNearby(data))
+      .catch((err) => !cancelled && setNearby({ error: err.message }));
     return () => {
       cancelled = true;
     };
@@ -106,7 +112,7 @@ export default function ClassDetailScreen({ navigation, route }) {
 
             {c.description ? <AppText style={{ fontSize: 14, lineHeight: 22, color: '#3A3F4B' }}>{c.description}</AppText> : null}
 
-            <ContextCards context={context} />
+            <ContextCards context={context} nearby={nearby} />
 
             <View style={{ gap: 4 }}>
               <AppText weight="extrabold" style={{ fontSize: 16, marginBottom: 4 }}>
@@ -125,14 +131,16 @@ export default function ClassDetailScreen({ navigation, route }) {
 }
 
 /** Bagian dari layanan lain. Kalau layanan integrasi mati, cukup tampilkan pesan singkat. */
-function ContextCards({ context }) {
-  if (!context) return null;
-  if (context.error) {
-    return <AppText style={{ fontSize: 13, color: colors.muted }}>Info tambahan belum bisa dimuat: {context.error}</AppText>;
-  }
-  const { topic, nearby, faq } = context;
+function ContextCards({ context, nearby: nearbyState }) {
+  if (!context && !nearbyState) return null;
+  const { topic, faq } = context && !context.error ? context : {};
+  const nearby = nearbyState && nearbyState !== 'loading' && !nearbyState.error ? nearbyState : null;
   return (
     <>
+      {context && context.error ? (
+        <AppText style={{ fontSize: 13, color: colors.muted }}>Info tambahan belum bisa dimuat: {context.error}</AppText>
+      ) : null}
+      {!context ? <StateView kind="loading" message="Memuat info topik…" compact /> : null}
       {topic ? (
         <View style={styles.box}>
           <AppText weight="extrabold" style={{ fontSize: 16 }}>
@@ -153,6 +161,22 @@ function ContextCards({ context }) {
               ) : null}
             </>
           )}
+        </View>
+      ) : null}
+      {nearbyState === 'loading' ? (
+        <View style={styles.box}>
+          <AppText weight="extrabold" style={{ fontSize: 16 }}>
+            Coba di sekitarmu
+          </AppText>
+          <StateView kind="loading" message="LensAjar sedang menyiapkan aktivitas… (bisa sampai 20 detik)" compact />
+        </View>
+      ) : null}
+      {nearbyState && nearbyState.error ? (
+        <View style={styles.box}>
+          <AppText weight="extrabold" style={{ fontSize: 16 }}>
+            Coba di sekitarmu
+          </AppText>
+          <AppText style={{ fontSize: 13, color: colors.muted }}>{nearbyState.error}</AppText>
         </View>
       ) : null}
       {nearby ? (
@@ -190,7 +214,7 @@ function ContextCards({ context }) {
           ) : null}
         </View>
       ) : null}
-      {faq && faq.status !== 'empty' ? <FaqCard faq={faq} /> : null}
+      {faq ? <FaqCard faq={faq} /> : null}
     </>
   );
 }
@@ -206,6 +230,10 @@ function FaqCard({ faq }) {
       <SourceBadge source={faq.source} mode={faq.mode} status={faq.status} />
       {faq.status === 'unavailable' ? (
         <AppText style={{ fontSize: 13, color: colors.muted }}>{faq.message}</AppText>
+      ) : faq.status === 'empty' ? (
+        <AppText style={{ fontSize: 13, color: colors.muted }}>
+          Belum ada tanya-jawab di PahamIn untuk topik ini. Datanya bertambah saat ada yang belajar topik ini di aplikasi PahamIn.
+        </AppText>
       ) : (
         <AppText style={{ fontSize: 13, color: colors.muted }}>Jawab dulu dalam hati, lalu ketuk untuk melihat jawabannya.</AppText>
       )}

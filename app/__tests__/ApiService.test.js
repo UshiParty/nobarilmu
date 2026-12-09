@@ -86,6 +86,8 @@ test('Integration: video YouTube terkait', async () => {
   fetch.mockReturnValue(json(200, { data: { videos: [] } }));
   await Integration.youtubeRelated('bunga mawar');
   expect(fetch.mock.calls[0][0]).toBe('https://contoh-int.test/api/youtube/related?q=bunga%20mawar');
+  await Integration.youtubeRelated('bunga', 'Bagian-bagian bunga');
+  expect(fetch.mock.calls[1][0]).toBe('https://contoh-int.test/api/youtube/related?q=bunga&topic=Bagian-bagian%20bunga');
 });
 
 test('Api: usulan topik baru dikirim tanpa classId', async () => {

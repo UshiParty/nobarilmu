@@ -11,7 +11,7 @@ import { Integration } from '../services/ApiService';
 import { colors, radius } from '../theme';
 import { formatTime } from '../utils/format';
 
-export default function RelatedVideos({ query, navigation }) {
+export default function RelatedVideos({ query, topic, navigation }) {
   const [state, setState] = useState({ status: 'loading', data: null, error: null });
 
   useEffect(() => {
@@ -21,13 +21,13 @@ export default function RelatedVideos({ query, navigation }) {
     }
     let cancelled = false;
     setState({ status: 'loading', data: null, error: null });
-    Integration.youtubeRelated(query.trim())
+    Integration.youtubeRelated(query.trim(), topic)
       .then(({ data }) => !cancelled && setState({ status: 'ready', data, error: null }))
       .catch((err) => !cancelled && setState({ status: 'error', data: null, error: err.message }));
     return () => {
       cancelled = true;
     };
-  }, [query]);
+  }, [query, topic]);
 
   if (state.status === 'off') return null;
   const d = state.data;
@@ -35,8 +35,9 @@ export default function RelatedVideos({ query, navigation }) {
     <View style={{ gap: 10 }}>
       <View style={{ gap: 4 }}>
         <AppText weight="extrabold" style={{ fontSize: 16 }}>
-          Video YouTube terkait “{query}”
+          Video materi belajar “{query}”
         </AppText>
+        {topic ? <AppText style={{ fontSize: 12, color: colors.muted }}>Dicari dari topik: {topic}</AppText> : null}
         <View style={styles.warn}>
           <AppText weight="semibold" style={{ fontSize: 12, color: colors.warnText }}>
             Belum dikurasi. Kalau videonya bagus, usulkan ke kurator supaya jadi kelas mini.
@@ -47,7 +48,7 @@ export default function RelatedVideos({ query, navigation }) {
       {state.status === 'error' ? <StateView kind="error" message={state.error} compact /> : null}
       {d ? <SourceBadge source={d.source} mode={d.mode} status={d.status} /> : null}
       {d && d.status === 'unavailable' ? <AppText style={{ color: colors.muted, fontSize: 13 }}>{d.message}</AppText> : null}
-      {d && d.status === 'empty' ? <AppText style={{ color: colors.muted, fontSize: 13 }}>Tidak ada video yang cocok (berbahasa Indonesia, 1–20 menit).</AppText> : null}
+      {d && d.status === 'empty' ? <AppText style={{ color: colors.muted, fontSize: 13 }}>Tidak ada video materi belajar yang cocok (kategori Pendidikan, berbahasa Indonesia, 1–20 menit).</AppText> : null}
       {d
         ? d.videos.map((v) => (
             <View key={v.youtubeId} style={styles.row}>

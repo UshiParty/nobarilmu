@@ -10,7 +10,7 @@ const pahamin = require('./src/mocks/pahamin');
 
 const MOCK_KEY = 'mock-key';
 
-function createMockApp({ failNext = { count: 0 } } = {}) {
+function createMockApp({ failNext = { count: 0 }, lastSearch = {} } = {}) {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
 
@@ -48,7 +48,9 @@ function createMockApp({ failNext = { count: 0 } } = {}) {
 
   // --- YouTube Data API v3 (search.list + videos.list), bentuk respons sama dengan API asli ---
   const YT = [
-    { id: 'bungaID0001', title: 'Bagian-bagian Bunga &amp; Fungsinya', ch: 'Kanal Sains', dur: 'PT4M30S', embed: true, lang: 'id' },
+    { id: 'bungaID0001', title: 'Bagian-bagian Bunga &amp; Fungsinya', ch: 'Kanal Sains', dur: 'PT4M30S', embed: true, lang: 'id', cat: '27' },
+    { id: 'bungaLAGU06', title: 'BUNGA - LIRIK VIDEO OFFICIAL', ch: 'Planet Musik', dur: 'PT6M27S', embed: true, cat: '27' },
+    { id: 'bungaMUSIK7', title: 'Mengenal Bunga untuk Anak', ch: 'Label Musik', dur: 'PT4M', embed: true, cat: '10' },
     { id: 'bungaEN0002', title: 'Parts of a Flower', ch: 'English Science', dur: 'PT5M', embed: true, lang: 'en' },
     { id: 'bungaLONG03', title: 'Kuliah Botani 2 Jam', ch: 'Kampus', dur: 'PT2H', embed: true, lang: 'id' },
     { id: 'bungaNOEMB4', title: 'Bunga Langka', ch: 'TV', dur: 'PT3M', embed: false },
@@ -56,6 +58,8 @@ function createMockApp({ failNext = { count: 0 } } = {}) {
   ];
   app.get('/youtube/search', (req, res) => {
     if (req.query.key !== MOCK_KEY) return res.status(400).json({ error: { message: 'API key not valid' } });
+    lastSearch.q = req.query.q;
+    lastSearch.videoCategoryId = req.query.videoCategoryId;
     const items = String(req.query.q).includes('bunga') ? YT.map((v) => ({ id: { kind: 'youtube#video', videoId: v.id } })) : [];
     res.json({ items });
   });
@@ -64,7 +68,7 @@ function createMockApp({ failNext = { count: 0 } } = {}) {
     res.json({
       items: YT.filter((v) => ids.includes(v.id)).map((v) => ({
         id: v.id,
-        snippet: { title: v.title, channelTitle: v.ch, ...(v.lang ? { defaultAudioLanguage: v.lang } : {}) },
+        snippet: { title: v.title, channelTitle: v.ch, ...(v.cat ? { categoryId: v.cat } : {}), ...(v.lang ? { defaultAudioLanguage: v.lang } : {}) },
         contentDetails: { duration: v.dur },
         status: { embeddable: v.embed },
       })),
