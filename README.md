@@ -11,11 +11,21 @@ Tugas Besar II3160 Teknologi Sistem Terintegrasi × II3140 Pengembangan Aplikasi
 | **Dokumentasi interaktif (Swagger)** | `https://kelompokFarizRiko.stei.site/api/docs` |
 | **Kontrak OpenAPI** | `https://kelompokFarizRiko.stei.site/api/openapi.yaml` |
 | **Realtime nobar** | `wss://kelompokFarizRiko.stei.site/ws/rooms/{KODE}?token={JWT}` |
-| **Layanan integrasi (Tugas 3)** | `https://kelompokfarizriko-int.stei.site/api` (folder `integration-service/`, lihat `integration-service/README.txt`) |
+| **Layanan integrasi (Tugas 3)** | `https://singing-glenn-tasks-receiving.trycloudflare.com/api` (berjalan di laptop lewat Cloudflare quick tunnel, aktif selama layanan dijalankan; folder `integration-service/`, lihat `integration-service/README.txt`) |
 | **Repositori** | `https://github.com/UshiParty/nobarilmu` (folder `backend/`) |
-| **Anggota** | 18224028 Muhammad Fariz D.
+| **Anggota** | 18224028 Muhammad Fariz Difa'urrahman<br>18224108 Riko Satriya Giovanni |
 
-18224108 Riko Satriya Giovanni |
+### Catatan tentang URL layanan integrasi
+
+Sesuai aturan tugas, STB hanya menjalankan microservice inti, sehingga layanan integrasi (Tugas 3) berjalan di laptop anggota kelompok. Laptop tidak punya alamat publik, jadi layanan dibuka ke internet dengan **Cloudflare quick tunnel** (`cloudflared tunnel --url http://localhost:4000`), yang memberi alamat `https://<acak>.trycloudflare.com`.
+
+- Alamat quick tunnel **acak dan berganti setiap tunnel dijalankan ulang** (misalnya setelah laptop dimatikan, terminal `cloudflared` ditutup, atau koneksi terputus lama).
+- Layanan hanya bisa diakses **selama laptop menyala** dan dua proses berjalan: `npm start` di `integration-service/` dan `cloudflared`.
+- Alamat yang berlaku saat ini ditulis di tabel di atas dan di `integration-service/README.txt`, dan sama dengan `EXPO_PUBLIC_INTEGRATION_URL` di `app/eas.json`.
+- Karena alamat itu tertanam di APK saat build, **jika alamatnya berganti**, URL di README dan `app/eas.json` harus diperbarui, lalu APK di-build ulang (`eas build -p android --profile preview`).
+- Microservice inti di STB (`https://kelompokFarizRiko.stei.site/api`) **tidak terpengaruh**: alamatnya tetap dan selalu aktif.
+
+Cek apakah layanan integrasi sedang aktif: `curl https://<alamat-tunnel>/api/health`. Jika aktif, balasannya `"status":"ok"`.
 
 ---
 
@@ -94,6 +104,16 @@ Catatan Detik, Nobar, dan Belajar hanya menyimpan `videoId` dari Katalog (pola c
 | `fariz@nobarilmu.test` | user (belum memilih minat) |
 | `kurator@nobarilmu.test` | kurator |
 
+**Kontak**
+
+| Kelompok (API Registry) | Layanan | Perwakilan |
+| --- | --- | --- |
+| `k02-kelompokFarizRiko` (kami) | NobarIlmu | 18224108 Riko Satriya Giovanni, 18224028 Muhammad Fariz Difa'urrahman |
+| `k02-imut` | LensAjar | 18224026 M. B. Adyanti Narandita, 18224054 Kayla Fiyaza Nawal Zaghbi |
+| `k02-SakitKepala` | PahamIn / Uji Paham Belajar | 18224012 Nadine Arindy Octavia, 18224080 Anisa Aulia Alhaqi |
+
+Permintaan API key dan akun uji disampaikan ke perwakilan kelompok kami. Bug pada API dilaporkan lewat GitHub Issue di repositori ini.
+
 ---
 
 ## 3. Daftar endpoint
@@ -130,6 +150,7 @@ Keterangan auth: **–** publik · **JWT** login · **Key** JWT atau API key · 
 | POST | `/classes` | Kurator | Buat kelas mini baru (judul, kategori, tag, deskripsi) |
 | GET | `/classes/recommended` | JWT | Rekomendasi dari minat + riwayat |
 | GET | `/classes/{id atau slug}` | Key | Detail kelas + daftar video (+ progres bila login) |
+| GET | `/videos/related?q=&topic=&limit=` | Key | Video terkait benda/topik untuk kelompok scan benda (LensAjar): `curated` = video kelas mini yang sudah dikurasi, `youtube` = hasil YouTube berlabel belum dikurasi |
 | GET | `/videos/{id}` | Key | Detail video |
 | POST | `/videos` | JWT | Sumbang video YouTube (status `menunggu`) ke kelas (`classId`) atau sebagai **topik baru** (`proposedTopic`) |
 | GET | `/videos/submissions/mine` | JWT | Status video yang saya sumbang |
@@ -352,9 +373,26 @@ Lihat **`integration-service/README.txt`** untuk arsitektur, endpoint, cara menj
 | Kelompok | Layanan | Status (8 Des 2026) |
 | --- | --- | --- |
 | Dita | **LensAjar** `https://imut.stei.site/api` | **Terintegrasi**: Scan benda (`POST /scan`, `/scan/image`), soal Kuis Live & "Coba di sekitarmu" (`GET /content/:topik`). Kontrak: `integration-service/contracts/lensajar.md` |
-| Nadine | **PahamIn / Uji Paham Belajar** `https://sakitkepala.stei.site/api` | **Terintegrasi**: bahan diskusi Ruang Nobar (`/public/v1/questions`), tanya-jawab Detail Kelas (`/qa`), pencocokan topik (`/topics`). Kontrak: `integration-service/contracts/pahamin.md` |
+| Nadine | **PahamIn / Uji Paham Belajar** `https://sakitkepala.stei.site/api` | **Terintegrasi**: bahan diskusi Ruang Nobar (`/public/v1/questions`), tanya-jawab Detail Kelas (`/qa`), pencocokan topik (`/topics`), **Tanya PahamIn** (`/public/v1/sessions`: tanya, ringkas pemahaman, jawaban terbuka). Kontrak: `integration-service/contracts/pahamin.md` |
 
-**Untuk kelompok lain yang memakai API NobarIlmu:** minta API key ke kontak kami, lalu panggil misalnya `GET /classes?tag=lingkaran` dengan header `X-API-Key`.
+### Bukti pemanggilan API
+
+Pada 10 Desember 2026, API kelompok lain dipanggil melalui layanan integrasi yang sedang berjalan, dengan akun uji. Log lengkap tiap permintaan beserta potongan responsnya ada di [`integration-service/bukti/log-pemanggilan.txt`](integration-service/bukti/log-pemanggilan.txt).
+
+| Permintaan | Sumber | Hasil | HTTP |
+| --- | --- | --- | --- |
+| `POST /scan` `{"object":"canting"}` | LensAjar | 4 topik belajar + kelas mini "Asal-usul Batik" (tag `batik`, `sejarah`) | 200 |
+| `GET /lensajar/topics/{id}` | LensAjar | Ringkasan, poin penting, aktivitas, soal kuis | 200 |
+| `GET /classes/asal-usul-batik/nearby` | LensAjar | Percobaan pertama lewat 20 detik → status `unavailable` + pesan, halaman tetap jalan; diulang → aktivitas "Coba di sekitarmu" | 200 |
+| `GET /classes/asal-usul-batik/context` | Wikipedia, PahamIn | Ringkasan "Batik" + tanya-jawab PahamIn | 200 |
+| `GET /classes/1/discussion` | PahamIn | 10 pertanyaan pemantik untuk Ruang Nobar | 200 |
+| `POST /pahamin/sessions` | PahamIn | Sesi Tanya PahamIn `locked` + penjelasan | 201 |
+| `GET /videos/related?q=canting&topic=batik` (core, dipakai LensAjar) | NobarIlmu | Video kelas "Asal-usul Batik" yang sudah dikurasi | 200 |
+| `POST /scan` tanpa token | - | Ditolak | 401 |
+
+Pengujian lengkapnya (unit test, uji fungsional APK, uji integrasi, dan uji ketahanan) ada di laporan testing aplikasi.
+
+**Untuk kelompok lain yang memakai API NobarIlmu:** minta API key ke kontak kami, lalu panggil misalnya `GET /classes?tag=lingkaran` atau `GET /videos/related?q=laptop` dengan header `X-API-Key`. LensAjar memakai `/videos/related` untuk bagian Video setelah scan benda: video kelas mini yang sudah dikurasi diputar di NobarIlmu, video YouTube yang belum dikurasi cukup dibuka lewat tautannya.
 
 ---
 
@@ -374,7 +412,8 @@ eas build -p android --profile preview   # Aplikasi_Release.apk (URL https di ea
 | Masuk / Daftar / Pilih Minat | Login JWT, form tervalidasi | `/auth/*`, `/interests`, `/users/me/interests` |
 | Beranda | Rekomendasi, cari kelas, ruang nobar aktif, tombol **Scan benda** | `/classes/recommended`, `/classes?q=`, `/rooms` |
 | Scan benda | Foto / ketik nama benda → topik **LensAjar** (kelompok Dita) → kelas mini yang cocok | integrasi `/scan`, `/lensajar/topics/{id}` |
-| Detail Kelas | Isi kelas + progres, **Tentang topik** (Wikipedia), **Coba di sekitarmu** (LensAjar), **Uji pahammu** (PahamIn) | `/classes/{id}`, integrasi `/classes/{id}/context` |
+| Detail Kelas | Isi kelas + progres, **Tentang topik** (Wikipedia), **Coba di sekitarmu** (LensAjar), **Uji pahammu** (PahamIn), tombol **Tanya PahamIn** | `/classes/{id}`, integrasi `/classes/{id}/context` |
+| Tanya PahamIn | Ajukan pertanyaan → penjelasan PahamIn → tulis ringkasan pemahaman (maks. 3 kali) → jawaban akhir terbuka; riwayat pertanyaan | integrasi `/pahamin/sessions`, `/pahamin/sessions/{id}/checkpoint` |
 | Tonton | Pemutar YouTube, lanjut dari posisi terakhir, Catatan Detik muncul tepat di detiknya, tulis/suka/hapus catatan, progres tersimpan | `/videos/{id}/notes`, `/notes/*`, `/progress/{id}` |
 | Nobar (tab) | Gabung dengan kode, buat ruang dari kelas, ruang publik | `/rooms`, `/rooms/{kode}/join` |
 | Ruang Nobar | Video sinkron (WebSocket), remote & oper remote, chat, reaksi, Kuis Live, tab **Diskusi** (PahamIn) | `wss://…/ws/rooms/{kode}`, `/rooms/{kode}/*`, integrasi `/classes/{id}/discussion` |

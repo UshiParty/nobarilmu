@@ -1,0 +1,178 @@
+LOG PEMANGGILAN API - LAYANAN INTEGRASI NOBARILMU
+==================================================
+Waktu uji : 10 Desember 2026 (WIB)
+Layanan   : https://singing-glenn-tasks-receiving.trycloudflare.com/api  (laptop + Cloudflare tunnel)
+Core      : https://kelompokFarizRiko.stei.site/api  (STB)
+Akun      : riko@nobarilmu.test (token JWT tidak dicantumkan)
+Respons dipotong agar mudah dibaca; bagian yang dipotong ditandai [...].
+
+------------------------------------------------------------------------------
+[1] health
+    2026-12-10 04:59:01  GET https://singing-glenn-tasks-receiving.trycloudflare.com/api/health
+    Authorization: (tanpa)
+    -> HTTP 200  (1157 ms)
+    {"status": "ok", "service": "nobarilmu-integration", "core": "up",
+    "upstreams": {"lensajar": "live", "pahamin": "live", "wikipedia": "live",
+    "youtube": "live"}, "time": "2026-12-09T21:59:02.054Z"}
+
+------------------------------------------------------------------------------
+[2] scan tanpa login
+    2026-12-10 04:59:02  POST https://singing-glenn-tasks-receiving.trycloudflare.com/api/scan
+    Authorization: (tanpa)
+    Body: {"object": "canting"}
+    -> HTTP 401  (554 ms)
+    {"error": {"code": "UNAUTHORIZED", "message": "Silakan login terlebih
+    dahulu"}}
+
+------------------------------------------------------------------------------
+[3] scan LensAjar
+    2026-12-10 04:59:03  POST https://singing-glenn-tasks-receiving.trycloudflare.com/api/scan
+    Authorization: Bearer <JWT>
+    Body: {"object": "canting"}
+    -> HTTP 200  (15135 ms)
+    {"data": {"source": "LensAjar (kelompok Dita)", "mode": "live", "object":
+    "canting", "detected": {"id": "ai-canting", "name": "canting", "emoji":
+    "✒️"}, "confidence": null, "aiGuess": true, "topics": [{"id": "ai-canting-
+    sejarah-tradisi-batik-indonesia", "title": "Sejarah Tradisi Batik
+    Indonesia", "subject": "IPS", "level": "SD", "minutes": 5, "reason":
+    "Canting adalah alat tradisional yang menjadi warisan budaya dan sejarah
+    penting bangsa Indonesia.", "aiGenerated": true}, {"id": "ai-canting-pola-
+    motif-seni-batik", "title": "Pola Motif Seni Batik", "subject": "Seni
+    Budaya", "level": "SMP", "minutes": 7, "reason": "Siswa belajar
+    menggunakan canting untuk menciptakan ragam hias dan pola seni b [...]
+
+------------------------------------------------------------------------------
+[4] materi topik LensAjar
+    2026-12-10 04:59:24  GET https://singing-glenn-tasks-receiving.trycloudflare.com/api/lensajar/topics/ai-canting-sejarah-tradisi-batik-indonesia
+    Authorization: Bearer <JWT>
+    -> HTTP 200  (15173 ms)
+    {"data": {"source": "LensAjar (kelompok Dita)", "mode": "live", "status":
+    "ok", "id": "ai-canting-sejarah-tradisi-batik-indonesia", "title":
+    "Sejarah Tradisi Batik Indonesia", "subject": "IPS", "level": "SD",
+    "minutes": 5, "summary": "Canting adalah alat tradisional penting dari
+    tembaga dan kayu yang digunakan untuk menggoreskan cairan malam panas pada
+    kain dalam pembuatan batik tulis. Melalui proses yang teliti, bagian-
+    bagian canting membantu pengrajin menghasilkan ragam motif indah warisan
+    budaya Indonesia.", "keyPoints": ["Canting adalah alat utama pembuat batik
+    tulis untuk menggoreskan malam.", "Bagian canting terdiri atas nyamplung,
+    cucuk, dan gagang.", "Ukuran cucuk canting disesuaikan [...]
+
+------------------------------------------------------------------------------
+[5] konteks Detail Kelas
+    2026-12-10 04:59:40  GET https://singing-glenn-tasks-receiving.trycloudflare.com/api/classes/asal-usul-batik/context
+    Authorization: Bearer <JWT>
+    -> HTTP 200  (1267 ms)
+    {"data": {"classId": 1, "topic": {"source": "Wikipedia", "mode": "live",
+    "status": "ok", "title": "Batik", "extract": "Batik adalah kain bergambar
+    yang pembuatannya dilakukan secara khusus dengan menuliskan atau menerakan
+    malam pada kain, kemudian mengolahnya melalui cara tertentu sehingga
+    memiliki kekhasan. sebagai keseluruhan teknik, teknologi, serta
+    pengembangan motif dan budaya yang terkait, oleh UNESCO telah ditetapkan
+    sebagai Warisan Kemanusiaan untuk Budaya Lisan dan Nonbendawi sejak 2
+    Oktober 2009. Sejak saat itu, 2 Oktober ditetapkan sebagai Hari Batik
+    Nasional.", "url": "https://id.wikipedia.org/wiki/Batik"}, "faq":
+    {"source": "PahamIn (kelompok Nadine)", "mode": "live", "status":  [...]
+
+------------------------------------------------------------------------------
+[6] Coba di sekitarmu (LensAjar)
+    2026-12-10 04:59:57  GET https://singing-glenn-tasks-receiving.trycloudflare.com/api/classes/asal-usul-batik/nearby
+    Authorization: Bearer <JWT>
+    -> HTTP 200  (20577 ms)
+    {"data": {"source": "LensAjar (kelompok Dita)", "mode": "live", "status":
+    "unavailable", "message": "LensAjar (kelompok Dita) masih memproses (lebih
+    dari 20 detik). Coba lagi nanti.", "topic": null}}
+
+------------------------------------------------------------------------------
+[7] Coba di sekitarmu (LensAjar), ulang
+    2026-12-10 05:00:23  GET https://singing-glenn-tasks-receiving.trycloudflare.com/api/classes/asal-usul-batik/nearby
+    Authorization: Bearer <JWT>
+    -> HTTP 200  (483 ms)
+    {"data": {"source": "LensAjar (kelompok Dita)", "mode": "live", "status":
+    "ok", "seed": "Asal-usul Batik", "topic": {"id": "ai-asal-usul-batik-
+    sejarah-dan-perkembangan-batik-nusantara", "title": "Sejarah dan
+    Perkembangan Batik Nusantara", "subject": "IPS", "level": "SMP",
+    "aiGenerated": true}, "activity": "Amati pakaian batik yang ada di
+    rumahmu, lalu perhatikan apakah garis-garis motifnya tampak tembus ke
+    bagian belakang kain atau tidak sama dengan bantuan anggota keluarga.",
+    "keyPoints": ["Batik dibuat dengan teknik merintangi warna menggunakan
+    lilin malam di atas kain.", "Alat utama untuk menggambar motif batik
+    tradisional adalah canting.", "UNESCO menetapkan batik sebagai Warisan
+    Budaya  [...]
+
+------------------------------------------------------------------------------
+[8] diskusi PahamIn
+    2026-12-10 04:59:41  GET https://singing-glenn-tasks-receiving.trycloudflare.com/api/classes/1/discussion
+    Authorization: Bearer <JWT>
+    -> HTTP 200  (600 ms)
+    {"data": {"source": "PahamIn (kelompok Nadine)", "mode": "live", "status":
+    "ok", "topic": "batik", "questions": ["Bagaimana cara menghilangkan malam
+    dari kain setelah proses pewarnaan?", "Apa fungsi utama malam dalam proses
+    pembuatan batik?", "Mengapa batik diakui dunia internasional sebagai
+    warisan budaya?", "Apa fungsi utama dari malam atau lilin dalam proses
+    membatik?", "Apa alat utama yang digunakan dalam teknik pembuatan batik
+    tulis tradisional?", "Apa organisasi internasional yang menetapkan batik
+    sebagai Warisan Kemanusiaan?", "Bahan apa yang digunakan untuk merintang
+    warna pada proses pembatikan?", "Apa alat utama yang digunakan untuk
+    menorehkan malam pada batik tulis?", "Apa perbeda [...]
+
+------------------------------------------------------------------------------
+[9] YouTube terkait
+    2026-12-10 04:59:42  GET https://singing-glenn-tasks-receiving.trycloudflare.com/api/youtube/related?q=canting
+    Authorization: Bearer <JWT>
+    -> HTTP 200  (782 ms)
+    {"data": {"source": "YouTube", "mode": "live", "curated": false, "query":
+    "canting", "searchQuery": "canting materi pelajaran", "status": "ok",
+    "videos": [{"youtubeId": "Gpjtn59_8Ag", "title": "Mencatat Materi Lebih
+    Efektif", "channel": "Wiwi Fauziah", "durationSec": 61, "thumbnailUrl":
+    "https://i.ytimg.com/vi/Gpjtn59_8Ag/hqdefault.jpg", "url":
+    "https://www.youtube.com/watch?v=Gpjtn59_8Ag"}, {"youtubeId":
+    "udV5jpBRyGU", "title": "Cara Menggambar Ragam Hias Flora - Motif Bunga
+    Batik Mudah & Cantik", "channel": "bang imam senibatik", "durationSec":
+    288, "thumbnailUrl": "https://i.ytimg.com/vi/udV5jpBRyGU/hqdefault.jpg",
+    "url": "https://www.youtube.com/watch?v=udV5jpBRyGU"}, {"youtubeId": "HlgL
+    [...]
+
+------------------------------------------------------------------------------
+[10] Tanya PahamIn (sesi baru)
+    2026-12-10 04:59:42  POST https://singing-glenn-tasks-receiving.trycloudflare.com/api/pahamin/sessions
+    Authorization: Bearer <JWT>
+    Body: {"topic": "batik", "question": "Mengapa batik tulis memakai canting dan lilin malam?"}
+    -> HTTP 201  (3743 ms)
+    {"data": {"source": "PahamIn (kelompok Nadine)", "mode": "live", "id":
+    "69d5d98112a14bc789351f0a2167ae76", "topic": "batik", "question": "Mengapa
+    batik tulis memakai canting dan lilin malam?", "status": "locked",
+    "explanation": "Mari kita bayangkan proses melukis di atas kain. Mengapa
+    pewarna kain tidak boleh meresap ke seluruh bagian kain secara bebas saat
+    kita ingin membuat pola yang detail? Pikirkan tentang fungsi lilin yang
+    sifatnya menolak air atau cairan. Coba bayangkan, jika lilin panas
+    ditorehkan ke kain, apa yang terjadi pada bagian kain yang tertutup lilin
+    ketika kain tersebut dicelupkan ke dalam pewarna? Lalu, mengapa alat
+    khusus seperti canting diperlukan untuk menorehkan cairan  [...]
+
+------------------------------------------------------------------------------
+[11] riwayat Tanya PahamIn
+    2026-12-10 04:59:46  GET https://singing-glenn-tasks-receiving.trycloudflare.com/api/pahamin/sessions
+    Authorization: Bearer <JWT>
+    -> HTTP 200  (685 ms)
+    {"data": {"source": "PahamIn (kelompok Nadine)", "mode": "live", "status":
+    "ok", "sessions": [{"id": "69d5d98112a14bc789351f0a2167ae76", "topic":
+    "batik", "status": "locked", "attemptsLeft": 3, "createdAt":
+    "2026-12-09T21:59:46Z"}]}}
+
+------------------------------------------------------------------------------
+[12] core: video terkait untuk LensAjar
+    2026-12-10 04:59:47  GET https://kelompokFarizRiko.stei.site/api/videos/related?q=canting&topic=batik
+    Authorization: Bearer <JWT>
+    -> HTTP 200  (716 ms)
+    {"data": {"query": "canting", "topic": "batik", "curated": [{"id": 1,
+    "youtubeId": "T7IlVves8D8", "title": "Asal-usul Batik Indonesia",
+    "durationSec": 481, "classId": 1, "position": 1, "status": "disetujui",
+    "thumbnailUrl": "https://i.ytimg.com/vi/T7IlVves8D8/hqdefault.jpg", "url":
+    "https://www.youtube.com/watch?v=T7IlVves8D8", "curated": true, "class":
+    {"id": 1, "slug": "asal-usul-batik", "title": "Asal-usul Batik",
+    "category": "Budaya"}, "matchedTags": ["batik"]}, {"id": 2, "youtubeId":
+    "pWZZyJLV5qs", "title": "Sejarah dan Motif Batik Nusantara",
+    "durationSec": 185, "classId": 1, "position": 2, "status": "disetujui",
+    "thumbnailUrl": "https://i.ytimg.com/vi/pWZZyJLV5qs/hqdefault.jpg", "url"
+    [...]
+
