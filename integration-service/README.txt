@@ -3,7 +3,7 @@ NOBARILMU - LAYANAN INTEGRASI (Tugas 3 TST x PWAM, K02)
 
 Anggota : 18224028 Muhammad Fariz Difa'urrahman · 18224108 Riko Satriya Giovanni
 Repo    : https://github.com/UshiParty/nobarilmu  (folder integration-service/)
-URL     : https://singing-glenn-tasks-receiving.trycloudflare.com/api
+URL     : https://easter-hybrid-barriers-minister.trycloudflare.com/api
           (laptop + Cloudflare quick tunnel; lihat bagian 4 "Deploy")
           http://localhost:4000/api                      (pengembangan)
 

@@ -11,7 +11,7 @@ Tugas Besar II3160 Teknologi Sistem Terintegrasi × II3140 Pengembangan Aplikasi
 | **Dokumentasi interaktif (Swagger)** | `https://kelompokFarizRiko.stei.site/api/docs` |
 | **Kontrak OpenAPI** | `https://kelompokFarizRiko.stei.site/api/openapi.yaml` |
 | **Realtime nobar** | `wss://kelompokFarizRiko.stei.site/ws/rooms/{KODE}?token={JWT}` |
-| **Layanan integrasi (Tugas 3)** | `https://singing-glenn-tasks-receiving.trycloudflare.com/api` (berjalan di laptop lewat Cloudflare quick tunnel, aktif selama layanan dijalankan; folder `integration-service/`, lihat `integration-service/README.txt`) |
+| **Layanan integrasi (Tugas 3)** | `https://easter-hybrid-barriers-minister.trycloudflare.com/api` (berjalan di laptop lewat Cloudflare quick tunnel, aktif selama layanan dijalankan; folder `integration-service/`, lihat `integration-service/README.txt`) |
 | **Repositori** | `https://github.com/UshiParty/nobarilmu` (folder `backend/`) |
 | **Anggota** | 18224028 Muhammad Fariz Difa'urrahman<br>18224108 Riko Satriya Giovanni |
 

@@ -2,6 +2,8 @@ LOG PEMANGGILAN API - LAYANAN INTEGRASI NOBARILMU
 ==================================================
 Waktu uji : 10 Desember 2026 (WIB)
 Layanan   : https://singing-glenn-tasks-receiving.trycloudflare.com/api  (laptop + Cloudflare tunnel)
+            (alamat tunnel saat pengujian; alamat quick tunnel berganti setiap dijalankan
+             ulang, alamat yang berlaku sekarang ada di README.md)
 Core      : https://kelompokFarizRiko.stei.site/api  (STB)
 Akun      : riko@nobarilmu.test (token JWT tidak dicantumkan)
 Respons dipotong agar mudah dibaca; bagian yang dipotong ditandai [...].

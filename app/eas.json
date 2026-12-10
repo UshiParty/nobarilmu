@@ -9,14 +9,14 @@
       "android": { "buildType": "apk" },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://kelompokFarizRiko.stei.site/api",
-        "EXPO_PUBLIC_INTEGRATION_URL": "https://easter-hybrid-barriers-minister.trycloudflare.com"
+        "EXPO_PUBLIC_INTEGRATION_URL": "https://easter-hybrid-barriers-minister.trycloudflare.com/api"
       }
     },
     "production": {
       "android": { "buildType": "apk" },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://kelompokFarizRiko.stei.site/api",
-        "EXPO_PUBLIC_INTEGRATION_URL": "https://easter-hybrid-barriers-minister.trycloudflare.com"
+        "EXPO_PUBLIC_INTEGRATION_URL": "https://easter-hybrid-barriers-minister.trycloudflare.com/api"
       }
     }
   }
